@@ -74,11 +74,9 @@ game-builder-engine/
     ├── breakout/
     │   ├── v1.html         # Breakout — Core MVP
     │   └── v2.html         # Breakout — Neon Arcade upgrade
-    ├── dino/
-    │   ├── v1.html         # Dino Runner — Core MVP
-    │   └── v2.html         # Dino Runner — Design upgrade
-    └── snake/
-        └── v1.html         # Snake — Core MVP (v2.html coming soon)
+    └── dino/
+        ├── v1.html         # Dino Runner — Core MVP
+        └── v2.html         # Dino Runner — Design upgrade
 ```
 
 ---
@@ -89,7 +87,6 @@ game-builder-engine/
 |------|------|----------|--------|-------|
 | Breakout | Real-Time | Neon Arcade | V1 & V2 ready | `demos/breakout/v1.html`, `demos/breakout/v2.html` |
 | Dino Runner | Real-Time | — | V1 & V2 ready | `demos/dino/v1.html`, `demos/dino/v2.html` |
-| Snake | Real-Time | — | V1 ready, V2 coming soon | `demos/snake/v1.html` (`v2.html` pending) |
 
 ---
 
