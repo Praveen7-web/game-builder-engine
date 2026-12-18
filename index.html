@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML5 Game Builder Engine - V1 to V2 Showcase</title>
+  <meta name="description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP and V2 design versions side by side." />
+  <meta property="og:title" content="HTML5 Game Builder Engine - V1 to V2 Showcase" />
+  <meta property="og:description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP and V2 design versions side by side." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://praveen7-web.github.io/game-builder-engine/" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-hover: #1a2333;
+      --border: #243046;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.16);
+      --v2: #a855f7;
+      --radius: 14px;
+    }
+    html { scrollbar-gutter: stable; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #172033, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 32px 20px 64px;
+    }
+    .container { max-width: 1040px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 20px; padding-bottom: 28px; border-bottom: 1px solid var(--border); margin-bottom: 32px;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent);
+      background: var(--accent-glow); border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 11px; border-radius: 999px; margin-bottom: 12px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    h1 { font-size: clamp(26px, 4vw, 38px); font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .subtitle { color: var(--muted); max-width: 620px; font-size: 15px; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    .btn {
+      position: relative;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      text-decoration: none; cursor: pointer; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); font-family: inherit;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: #3b4f73; transform: translateY(-1px); }
+    .btn:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+    .btn-v1 { border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.1); color: #bae6fd; }
+    .btn-v1:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
+    .btn-v2 {
+      border-color: rgba(168, 85, 247, 0.5);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.28), rgba(56, 189, 248, 0.22));
+      color: #f3e8ff;
+    }
+    .btn-v2:hover {
+      border-color: var(--v2);
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.42), rgba(56, 189, 248, 0.32));
+    }
+    .btn.disabled {
+      cursor: not-allowed; color: var(--muted); background: transparent;
+      border-style: dashed; transform: none;
+    }
+    .btn.disabled:hover { background: transparent; border-color: var(--border); transform: none; }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+
+    .section-title {
+      font-size: 13px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--muted); margin-bottom: 14px;
+    }
+    .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 36px; }
+    .stage { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .stage.done { border-color: rgba(34, 197, 94, 0.35); }
+    .stage-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .stage-num { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .badge-done { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .badge-next { background: rgba(250, 204, 21, 0.14); color: #fde047; }
+    .badge-plan { background: rgba(148, 163, 184, 0.14); color: var(--muted); }
+    .stage h3 { font-size: 16px; margin-bottom: 4px; }
+    .stage p { font-size: 13px; color: var(--muted); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; margin-bottom: 40px; }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px;
+    }
+    .card-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .mode-pill {
+      font-size: 11px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 3px 8px; border-radius: 6px; background: rgba(56, 189, 248, 0.12);
+      color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .mode-pill.turn { background: rgba(168, 85, 247, 0.14); color: #d8b4fe; border-color: rgba(168, 85, 247, 0.3); }
+    .theme-tag { font-size: 12px; color: var(--muted); }
+    .card h3 { font-size: 20px; margin-bottom: 6px; }
+    .card p { font-size: 14px; color: var(--muted); }
+    .soon { color: #fde047; font-size: 13px; margin-top: 8px; }
+    .card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .arch-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+    .arch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 14px; }
+    .arch-item { background: rgba(11, 15, 23, 0.65); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+    .arch-item strong {
+      display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; color: var(--accent); margin-bottom: 2px;
+    }
+    .arch-item span { color: var(--muted); font-size: 12px; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(5, 8, 15, 0.8); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 100;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(860px, 100%); max-height: 86vh; max-height: 86dvh; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+    .modal-header h3 { font-size: 15px; font-family: ui-monospace, monospace; }
+    .modal-actions { display: flex; gap: 8px; }
+    .modal pre {
+      padding: 18px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px; line-height: 1.55; color: #e2e8f0; white-space: pre-wrap; word-break: break-word;
+    }
+    footer { margin-top: 36px; text-align: center; font-size: 13px; color: var(--muted); }
+
+    @media (max-width: 480px) {
+      body { padding: 24px 14px 48px; }
+      .header-actions { width: 100%; }
+      .header-actions .btn { flex: 1 1 auto; }
+      .card-actions { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+      .btn:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container" id="page">
+    <header>
+      <div>
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span> Stage 2 of 4 complete</div>
+        <h1>HTML5 Game Builder Engine</h1>
+        <p class="subtitle">
+          A 4-stage prompt system that generates single-file browser games with no external assets.
+          Stage 1 builds the core mechanics. Stage 2 adds theme, HUD and effects without changing how the game plays.
+        </p>
+      </div>
+      <div class="header-actions" id="header-actions">
+        <button type="button" class="btn" onclick="openPrompt('prompts/v1_solo.md', this)">View V1 prompt</button>
+        <button type="button" class="btn" onclick="openPrompt('prompts/v2_design.md', this)">View V2 prompt</button>
+      </div>
+    </header>
+
+    <h2 class="section-title">4-stage pipeline</h2>
+    <section class="pipeline">
+      <div class="stage done">
+        <div class="stage-top"><span class="stage-num">STEP 1</span><span class="badge badge-done">Done</span></div>
+        <h3>Solo MVP</h3>
+        <p>Core mechanics, game states, keyboard, mouse and touch input.</p>
+      </div>
+      <div class="stage done">
+        <div class="stage-top"><span class="stage-num">STEP 2</span><span class="badge badge-done">Done</span></div>
+        <h3>Design &amp; polish</h3>
+        <p>Theme palette, canvas art, HUD, effects and a cached backdrop. Gameplay code untouched.</p>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="stage-num">STEP 3</span><span class="badge badge-next">Next</span></div>
+        <h3>Dynamics &amp; audio</h3>
+        <p>Web Audio sounds, saved scores, difficulty curve and power-ups.</p>
+      </div>
+      <div class="stage">
+        <div class="stage-top"><span class="stage-num">STEP 4</span><span class="badge badge-plan">Planned</span></div>
+        <h3>2-player multiplayer</h3>
+        <p>Local two-player or network play.</p>
+      </div>
+    </section>
+
+    <h2 class="section-title">Playable V1 vs. V2 demos</h2>
+    <section class="grid" id="demo-grid">
+      <noscript>
+        <p class="subtitle" style="grid-column: 1 / -1;">Enable JavaScript to see the demos.</p>
+      </noscript>
+    </section>
+
+    <h2 class="section-title">Design rules of the prompt chain</h2>
+    <section class="arch-box">
+      <p style="font-size: 14px; color: var(--muted);">
+        Each stage adds one layer and must not break the one before it. These are the rules the prompts enforce.
+      </p>
+      <div class="arch-grid">
+        <div class="arch-item"><strong>Single file</strong><span>One .html page, no external images, fonts or audio.</span></div>
+        <div class="arch-item"><strong>Fixed sections</strong><span>CONFIG, STATE, ENTITIES, INPUT, PHYSICS, UPDATE, RENDER and hooks, in order.</span></div>
+        <div class="arch-item"><strong>Isolated visuals</strong><span>V2 changes only RENDER and theme settings. Physics and update code stay identical.</span></div>
+        <div class="arch-item"><strong>Ready for later stages</strong><span>Empty AUDIO, STORAGE and NETWORK hooks for Steps 3 and 4.</span></div>
+      </div>
+    </section>
+
+    <footer>Open a V1 and V2 pair to compare the same mechanics with and without the design layer.</footer>
+  </div>
+
+  <div class="modal-backdrop" id="prompt-modal" onclick="if (event.target === this) closePrompt()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 id="modal-title">Prompt</h3>
+        <div class="modal-actions">
+          <button type="button" class="btn" id="copy-btn" onclick="copyPrompt()">Copy</button>
+          <span class="sr-only" aria-live="polite" id="copy-status"></span>
+          <a class="btn" id="raw-link" href="#" target="_blank" rel="noopener">Raw file</a>
+          <button type="button" class="btn" id="close-btn" onclick="closePrompt()">Close</button>
+        </div>
+      </div>
+      <pre id="modal-body" tabindex="0" aria-label="Prompt text">Loading...</pre>
+    </div>
+  </div>
+
+  <script>
+    // Update this URL if you name your GitHub repository something else.
+    const REPO_URL = "https://github.com/Praveen7-web/game-builder-engine";
+
+    // Toggle v1Ready / v2Ready individually as each demo file is added.
+    const GAMES = [
+      {
+        title: "Breakout",
+        mode: "REAL-TIME",
+        theme: "Neon Arcade",
+        description: "Paddle with keyboard, mouse and touch control, ball physics and brick clearing.",
+        v1: "demos/breakout/v1.html",
+        v2: "demos/breakout/v2.html",
+        v1Ready: true,
+        v2Ready: true
+      },
+      {
+        title: "Dino Runner",
+        mode: "REAL-TIME",
+        theme: "", // Optional: add the exact theme name from demos/dino/v2.html
+        description: "Endless runner focused on timing jumps and clearing incoming obstacles.",
+        v1: "demos/dino/v1.html",
+        v2: "demos/dino/v2.html",
+        v1Ready: true,
+        v2Ready: true
+      },
+      {
+        title: "Snake",
+        mode: "REAL-TIME",
+        theme: "", // Add theme name once demos/snake/v2.html is created
+        description: "Grid-based real-time movement.",
+        v1: "demos/snake/v1.html",
+        v2: "demos/snake/v2.html",
+        v1Ready: true,
+        v2Ready: false
+      }
+    ];
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+
+    // Builds one demo button: a real link when ready, or a static placeholder otherwise.
+    function demoButton(label, shortLabel, href, cls, ready, gameTitle) {
+      if (ready) {
+        return '<a class="btn ' + cls + '" href="' + esc(href) + '" target="_blank" rel="noopener">' +
+          esc(label) + '<span class="sr-only"> for ' + esc(gameTitle) + ' (opens in a new tab)</span></a>';
+      }
+      return '<span class="btn disabled">' + esc(shortLabel) +
+        '<span class="sr-only"> for ' + esc(gameTitle) + ', coming soon</span></span>';
+    }
+
+    if (REPO_URL && /^https?:\/\//i.test(REPO_URL)) {
+      document.getElementById("header-actions").insertAdjacentHTML(
+        "beforeend",
+        '<a class="btn" href="' + esc(REPO_URL) + '" target="_blank" rel="noopener">GitHub repo</a>'
+      );
+    }
+
+    document.getElementById("demo-grid").innerHTML = GAMES.map(function (g) {
+      const actions =
+        demoButton("Play V1 (MVP)", "V1", g.v1, "btn-v1", g.v1Ready, g.title) +
+        demoButton("Play V2 (Design)", "V2", g.v2, "btn-v2", g.v2Ready, g.title);
+
+      let statusNote = "";
+      if (!g.v1Ready && !g.v2Ready) statusNote = '<p class="soon">Coming soon</p>';
+      else if (g.v1Ready && !g.v2Ready) statusNote = '<p class="soon">V2 coming soon</p>';
+
+      return '<article class="card">' +
+        '<div>' +
+          '<div class="card-meta">' +
+            '<span class="mode-pill ' + (g.mode === "TURN-BASED" ? "turn" : "") + '">' + esc(g.mode) + '</span>' +
+            (g.theme ? '<span class="theme-tag">V2 theme: ' + esc(g.theme) + '</span>' : '') +
+          '</div>' +
+          '<h3>' + esc(g.title) + '</h3>' +
+          '<p>' + esc(g.description) + '</p>' +
+          statusNote +
+        '</div>' +
+        '<div class="card-actions">' + actions + '</div>' +
+      '</article>';
+    }).join("");
+
+    let currentPromptText = "";
+    let lastTrigger = null;
+    let promptLoadId = 0;
+    let copyTimer = null;
+
+    function resetCopyButton() {
+      if (copyTimer) {
+        clearTimeout(copyTimer);
+        copyTimer = null;
+      }
+      document.getElementById("copy-btn").textContent = "Copy";
+      document.getElementById("copy-status").textContent = "";
+    }
+
+    async function openPrompt(path, trigger) {
+      const loadId = ++promptLoadId;
+      lastTrigger = trigger || null;
+      currentPromptText = "";
+      resetCopyButton();
+      document.getElementById("modal-title").textContent = path;
+      document.getElementById("raw-link").href = path;
+      const body = document.getElementById("modal-body");
+      body.textContent = "Loading prompt...";
+      body.scrollTop = 0;
+      document.body.style.overflow = "hidden";
+      document.getElementById("page").inert = true; // keep Tab focus inside the modal
+      document.getElementById("prompt-modal").classList.add("open");
+      document.getElementById("close-btn").focus();
+
+      try {
+        const res = await fetch(path);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const text = await res.text();
+        if (loadId !== promptLoadId) return;
+        currentPromptText = text;
+        body.textContent = currentPromptText;
+      } catch (err) {
+        if (loadId !== promptLoadId) return;
+        currentPromptText = "";
+        body.textContent =
+          "Preview needs GitHub Pages, Vercel or a local server, and the file must exist.\n" +
+          "Use \"Raw file\" above to open " + path + " directly.";
+      }
+    }
+
+    function closePrompt() {
+      const modal = document.getElementById("prompt-modal");
+      if (!modal.classList.contains("open")) return;
+      promptLoadId++;
+      resetCopyButton();
+      modal.classList.remove("open");
+      document.body.style.overflow = "";
+      document.getElementById("page").inert = false;
+      if (lastTrigger) {
+        lastTrigger.focus();
+        lastTrigger = null;
+      }
+    }
+
+    async function copyPrompt() {
+      if (!currentPromptText) return;
+      const btn = document.getElementById("copy-btn");
+      const status = document.getElementById("copy-status");
+      let label = "Copied!";
+      let announcement = "Prompt copied";
+      try {
+        await navigator.clipboard.writeText(currentPromptText);
+      } catch (e) {
+        label = "Copy failed";
+        announcement = "Copy failed";
+      }
+      if (copyTimer) clearTimeout(copyTimer);
+      btn.textContent = label;
+      status.textContent = announcement;
+      copyTimer = setTimeout(function () {
+        btn.textContent = "Copy";
+        status.textContent = "";
+        copyTimer = null;
+      }, 1400);
+    }
+
+    window.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closePrompt();
+    });
+  </script>
+</body>
+</html>

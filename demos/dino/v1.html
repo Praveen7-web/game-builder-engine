@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dinosaur Game</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #111;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  font-family: Arial, sans-serif;
+}
+canvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+/* === GAME SPEC ===
+Mode: REAL-TIME
+Logical size: 800 x 450
+Rules: Jump over cacti and duck under flying birds.
+Win: No fixed win condition.
+Lose: Collision with an obstacle.
+Draw: Not applicable.
+Controls: Space / ArrowUp / W / click / tap to jump.
+ArrowDown / S to duck. P to pause.
+Best score is maintained during the session.
+*/
+
+// === CONFIG ===
+const CONFIG = {
+  W: 800,
+  H: 450,
+
+  groundY: 355,
+  gravity: 1900,
+  jumpVelocity: -700,
+
+  speed: 350,
+  maxSpeed: 650,
+  acceleration: 12,
+
+  spawnMin: 1.0,
+  spawnMax: 1.8,
+
+  seed: null,
+
+  colors: {
+    background: "#f5f5f5",
+    dinosaur: "#444444",
+    obstacle: "#444444",
+    ground: "#777777",
+    text: "#444444"
+  },
+
+  controls: {
+    p1: {
+      jump: ["Space", "ArrowUp", "KeyW"],
+      duck: ["ArrowDown", "KeyS"]
+    }
+  },
+
+  pauseButton: {
+    x: 730,
+    y: 20,
+    w: 50,
+    h: 35
+  }
+};
+
+// === STATE ===
+const STATE = {
+  gameMode: "START",
+  result: null,
+
+  score: 0,
+  sessionBest: null,
+
+  rngSeed: 1,
+  gameOverAt: 0,
+
+  elapsed: 0,
+  spawnTimer: 0,
+  nextSpawn: 1.3,
+
+  groundOffset: 0,
+  lastTime: 0,
+
+  keysDown: Object.create(null),
+  queue: []
+};
+
+STATE.sessionBest = loadScore() ?? 0;
+
+// === ENTITIES ===
+const players = [{
+  id: "p1",
+
+  x: 90,
+  y: CONFIG.groundY,
+
+  width: 42,
+  height: 48,
+
+  vy: 0,
+  jumping: false,
+  ducking: false
+}];
+
+const dinosaur = players[0];
+const obstacles = [];
+
+// === INPUT ===
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resizeCanvas() {
+  const scale = Math.min(
+    innerWidth / CONFIG.W,
+    innerHeight / CONFIG.H
+  );
+
+  const dpr = Math.max(1, devicePixelRatio || 1);
+
+  canvas.style.width = CONFIG.W * scale + "px";
+  canvas.style.height = CONFIG.H * scale + "px";
+
+  canvas.width = Math.round(CONFIG.W * scale * dpr);
+  canvas.height = Math.round(CONFIG.H * scale * dpr);
+
+  ctx.setTransform(
+    canvas.width / CONFIG.W, 0,
+    0, canvas.height / CONFIG.H, 0, 0
+  );
+}
+
+function clearInput() {
+  STATE.keysDown = Object.create(null);
+  STATE.queue.length = 0;
+  dinosaur.ducking = false;
+}
+
+function pauseGame() {
+  if (STATE.gameMode === "PLAYING") {
+    STATE.gameMode = "PAUSED";
+    clearInput();
+  } else if (STATE.gameMode === "PAUSED") {
+    STATE.gameMode = "PLAYING";
+    STATE.lastTime = performance.now();
+    clearInput();
+  }
+}
+
+function startGame() {
+  STATE.gameMode = "PLAYING";
+  STATE.lastTime = performance.now();
+  playSound("start");
+}
+
+function restartGame() {
+  if (performance.now() - STATE.gameOverAt < 500) return;
+
+  resetGame();
+  startGame();
+}
+
+function pointerPosition(e) {
+  const r = canvas.getBoundingClientRect();
+
+  return {
+    x: (e.clientX - r.left) * CONFIG.W / r.width,
+    y: (e.clientY - r.top) * CONFIG.H / r.height
+  };
+}
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+
+  const p = pointerPosition(e);
+  const b = CONFIG.pauseButton;
+
+  if (
+    STATE.gameMode === "PLAYING" &&
+    p.x >= b.x && p.x <= b.x + b.w &&
+    p.y >= b.y && p.y <= b.y + b.h
+  ) {
+    pauseGame();
+    return;
+  }
+
+  if (STATE.gameMode === "PAUSED") {
+    pauseGame();
+    return;
+  }
+
+  if (STATE.gameMode === "START") {
+    startGame();
+    return;
+  }
+
+  if (STATE.gameMode === "GAME_OVER") {
+    restartGame();
+    return;
+  }
+
+  if (STATE.gameMode === "PLAYING") {
+    if (p.y > CONFIG.H * 0.75) {
+      dinosaur.ducking = true;
+    } else {
+      STATE.queue.push("jump");
+    }
+  }
+});
+
+canvas.addEventListener("pointerup", () => {
+  dinosaur.ducking = false;
+});
+
+canvas.addEventListener("pointercancel", () => {
+  dinosaur.ducking = false;
+});
+
+window.addEventListener("keydown", e => {
+  if (
+    ["Space", "ArrowUp", "ArrowDown",
+     "ArrowLeft", "ArrowRight"].includes(e.code)
+  ) {
+    e.preventDefault();
+  }
+
+  if (e.repeat) return;
+
+  if (e.code === "KeyP") {
+    pauseGame();
+    return;
+  }
+
+  if (e.code === "Enter") {
+    if (STATE.gameMode === "START") {
+      startGame();
+      return;
+    }
+
+    if (STATE.gameMode === "GAME_OVER") {
+      restartGame();
+      return;
+    }
+
+    if (STATE.gameMode === "PAUSED") {
+      pauseGame();
+      return;
+    }
+  }
+
+  if (STATE.gameMode === "START" &&
+      CONFIG.controls.p1.jump.includes(e.code)) {
+    startGame();
+    return;
+  }
+
+  if (STATE.gameMode === "GAME_OVER" &&
+      CONFIG.controls.p1.jump.includes(e.code)) {
+    restartGame();
+    return;
+  }
+
+  if (STATE.gameMode === "PAUSED" &&
+      CONFIG.controls.p1.jump.includes(e.code)) {
+    pauseGame();
+    return;
+  }
+
+  STATE.keysDown[e.code] = true;
+
+  if (CONFIG.controls.p1.jump.includes(e.code)) {
+    STATE.queue.push("jump");
+  }
+});
+
+window.addEventListener("keyup", e => {
+  delete STATE.keysDown[e.code];
+
+  if (CONFIG.controls.p1.duck.includes(e.code)) {
+    dinosaur.ducking = false;
+  }
+});
+
+window.addEventListener("blur", () => {
+  clearInput();
+
+  if (STATE.gameMode === "PLAYING") {
+    STATE.gameMode = "PAUSED";
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearInput();
+
+    if (STATE.gameMode === "PLAYING") {
+      STATE.gameMode = "PAUSED";
+    }
+  }
+});
+
+// === PHYSICS & COLLISION ===
+function random() {
+  let x = STATE.rngSeed >>> 0;
+
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+
+  STATE.rngSeed = x >>> 0;
+
+  return STATE.rngSeed / 4294967296;
+}
+
+function collision(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function getDinoBox() {
+  if (dinosaur.ducking && !dinosaur.jumping) {
+    return {
+      x: dinosaur.x,
+      y: CONFIG.groundY - 27,
+      width: 55,
+      height: 27
+    };
+  }
+
+  return {
+    x: dinosaur.x + 5,
+    y: dinosaur.y - dinosaur.height,
+    width: 34,
+    height: dinosaur.height
+  };
+}
+
+function checkCollisions() {
+  const box = getDinoBox();
+
+  for (const obstacle of obstacles) {
+    if (collision(box, obstacle)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// === UPDATE ===
+function spawnObstacle() {
+  const bird = random() < 0.3;
+
+  if (bird) {
+    obstacles.push({
+      type: "bird",
+      x: CONFIG.W + 20,
+      y: CONFIG.groundY - 85,
+      width: 42,
+      height: 25,
+      wing: 0
+    });
+  } else {
+    const tall = random() < 0.5;
+
+    obstacles.push({
+      type: "cactus",
+      x: CONFIG.W + 20,
+      y: CONFIG.groundY - (tall ? 65 : 45),
+      width: tall ? 27 : 20,
+      height: tall ? 65 : 45
+    });
+  }
+}
+
+function gameOver() {
+  if (STATE.gameMode !== "PLAYING") return;
+
+  STATE.gameMode = "GAME_OVER";
+  STATE.result = "LOSE";
+  STATE.gameOverAt = performance.now();
+
+  playSound("hit");
+  playSound("lose");
+
+  if (STATE.sessionBest !== null) {
+    saveScore(STATE.sessionBest);
+  }
+}
+
+function update(dt) {
+  if (STATE.gameMode !== "PLAYING") return;
+
+  while (STATE.queue.length) {
+    const action = STATE.queue.shift();
+
+    if (action === "jump" &&
+        !dinosaur.jumping) {
+      dinosaur.vy = CONFIG.jumpVelocity;
+      dinosaur.jumping = true;
+      dinosaur.ducking = false;
+    }
+  }
+
+  // Dinosaur physics
+  dinosaur.vy += CONFIG.gravity * dt;
+  dinosaur.y += dinosaur.vy * dt;
+
+  if (dinosaur.y >= CONFIG.groundY) {
+    dinosaur.y = CONFIG.groundY;
+    dinosaur.vy = 0;
+    dinosaur.jumping = false;
+  }
+
+  // Game speed
+  CONFIG.speed = Math.min(
+    CONFIG.maxSpeed,
+    CONFIG.speed + CONFIG.acceleration * dt
+  );
+
+  STATE.elapsed += dt;
+
+  // Spawn obstacles
+  STATE.spawnTimer += dt;
+
+  if (STATE.spawnTimer >= STATE.nextSpawn) {
+    STATE.spawnTimer = 0;
+
+    spawnObstacle();
+
+    STATE.nextSpawn =
+      CONFIG.spawnMin +
+      random() * (CONFIG.spawnMax - CONFIG.spawnMin);
+  }
+
+  // Move obstacles
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+
+    o.x -= CONFIG.speed * dt;
+
+    if (o.type === "bird") {
+      o.wing += dt * 12;
+    }
+
+    if (o.x + o.width < 0) {
+      obstacles.splice(i, 1);
+
+      STATE.score++;
+
+      if (STATE.sessionBest !== null &&
+          STATE.score > STATE.sessionBest) {
+        STATE.sessionBest = STATE.score;
+      }
+
+      playSound("score");
+    }
+  }
+
+  // Ground movement
+  STATE.groundOffset =
+    (STATE.groundOffset + CONFIG.speed * dt) % 40;
+
+  // Collision
+  if (checkCollisions()) {
+    gameOver();
+  }
+}
+
+// === RENDER & UI ===
+function drawGround() {
+  ctx.fillStyle = CONFIG.colors.ground;
+  ctx.fillRect(
+    0, CONFIG.groundY,
+    CONFIG.W, 3
+  );
+
+  for (
+    let x = -STATE.groundOffset;
+    x < CONFIG.W;
+    x += 40
+  ) {
+    ctx.fillRect(
+      x, CONFIG.groundY + 12,
+      20, 2
+    );
+  }
+}
+
+function drawDinosaur() {
+  ctx.fillStyle = CONFIG.colors.dinosaur;
+
+  if (dinosaur.ducking && !dinosaur.jumping) {
+    // Ducking dinosaur
+    ctx.fillRect(
+      dinosaur.x,
+      CONFIG.groundY - 27,
+      55, 27
+    );
+
+    ctx.fillRect(
+      dinosaur.x + 35,
+      CONFIG.groundY - 42,
+      20, 20
+    );
+
+    ctx.fillRect(
+      dinosaur.x + 4,
+      CONFIG.groundY - 8,
+      15, 8
+    );
+
+    ctx.fillRect(
+      dinosaur.x + 35,
+      CONFIG.groundY - 8,
+      15, 8
+    );
+  } else {
+    // Standing dinosaur
+    const y = dinosaur.y;
+
+    ctx.fillRect(
+      dinosaur.x + 5,
+      y - 43,
+      32, 43
+    );
+
+    ctx.fillRect(
+      dinosaur.x + 23,
+      y - 62,
+      27, 24
+    );
+
+    // Eye
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(
+      dinosaur.x + 41,
+      y - 57,
+      4, 4
+    );
+
+    // Legs
+    ctx.fillStyle = CONFIG.colors.dinosaur;
+
+    if (dinosaur.jumping) {
+      ctx.fillRect(
+        dinosaur.x + 8,
+        y - 8,
+        9, 8
+      );
+
+      ctx.fillRect(
+        dinosaur.x + 29,
+        y - 8,
+        9, 8
+      );
+    } else {
+      const step = Math.floor(STATE.elapsed * 12) % 2;
+
+      ctx.fillRect(
+        dinosaur.x + 8,
+        y - 8,
+        9, step ? 8 : 4
+      );
+
+      ctx.fillRect(
+        dinosaur.x + 29,
+        y - 8,
+        9, step ? 4 : 8
+      );
+    }
+  }
+}
+
+function drawCactus(o) {
+  ctx.fillStyle = CONFIG.colors.obstacle;
+
+  ctx.fillRect(
+    o.x + o.width / 3,
+    o.y,
+    o.width / 2,
+    o.height
+  );
+
+  ctx.fillRect(
+    o.x,
+    o.y + 18,
+    o.width / 2,
+    8
+  );
+
+  ctx.fillRect(
+    o.x,
+    o.y + 10,
+    8,
+    16
+  );
+
+  ctx.fillRect(
+    o.x + o.width / 2,
+    o.y + 28,
+    o.width / 2,
+    8
+  );
+}
+
+function drawBird(o) {
+  ctx.fillStyle = CONFIG.colors.obstacle;
+
+  ctx.fillRect(
+    o.x,
+    o.y + 8,
+    o.width,
+    12
+  );
+
+  ctx.fillRect(
+    o.x + 27,
+    o.y,
+    15,
+    13
+  );
+
+  ctx.fillStyle = "#f5f5f5";
+  ctx.fillRect(
+    o.x + 36,
+    o.y + 3,
+    3,
+    3
+  );
+
+  ctx.fillStyle = CONFIG.colors.obstacle;
+
+  const wing = Math.sin(o.wing) > 0;
+
+  ctx.fillRect(
+    o.x + 10,
+    wing ? o.y - 5 : o.y + 18,
+    20,
+    8
+  );
+}
+
+function drawObstacles() {
+  for (const o of obstacles) {
+    if (o.type === "bird") {
+      drawBird(o);
+    } else {
+      drawCactus(o);
+    }
+  }
+}
+
+function drawHUD() {
+  ctx.fillStyle = CONFIG.colors.text;
+  ctx.textAlign = "right";
+  ctx.font = "bold 18px Arial";
+
+  ctx.fillText(
+    "SCORE: " + STATE.score,
+    690, 40
+  );
+
+  ctx.fillText(
+    "BEST: " + STATE.sessionBest,
+    690, 65
+  );
+
+  const p = CONFIG.pauseButton;
+
+  ctx.fillStyle = "#dddddd";
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+
+  ctx.fillStyle = "#444444";
+  ctx.textAlign = "center";
+  ctx.font = "bold 20px Arial";
+
+  ctx.fillText(
+    "Ⅱ",
+    p.x + p.w / 2,
+    p.y + 25
+  );
+}
+
+function drawOverlay(title, subtitle, hint) {
+  ctx.fillStyle = "rgba(255,255,255,0.88)";
+  ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+  ctx.fillStyle = "#444444";
+  ctx.textAlign = "center";
+
+  ctx.font = "bold 38px Arial";
+  ctx.fillText(title, 400, 180);
+
+  ctx.font = "19px Arial";
+  ctx.fillText(subtitle, 400, 230);
+
+  ctx.font = "bold 17px Arial";
+  ctx.fillText(hint, 400, 285);
+}
+
+function render() {
+  ctx.fillStyle = CONFIG.colors.background;
+  ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+  drawGround();
+  drawObstacles();
+  drawDinosaur();
+  drawHUD();
+
+  if (STATE.gameMode === "START") {
+    drawOverlay(
+      "DINO RUN",
+      "Jump over cacti and duck under birds!",
+      "PRESS SPACE OR TAP TO START"
+    );
+  }
+
+  if (STATE.gameMode === "PAUSED") {
+    drawOverlay(
+      "PAUSED",
+      "Game paused",
+      "TAP ANYWHERE OR PRESS P TO RESUME"
+    );
+  }
+
+  if (STATE.gameMode === "GAME_OVER") {
+    drawOverlay(
+      "GAME OVER",
+      "Your score: " + STATE.score,
+      performance.now() - STATE.gameOverAt >= 500
+        ? "PRESS SPACE OR TAP TO RESTART"
+        : ""
+    );
+  }
+}
+
+// === AUDIO ===
+function playSound(name) {}
+
+// === STORAGE ===
+function saveScore(s) {}
+function loadScore() { return null; }
+
+// === NETWORK ===
+function sendState() {}
+function onRemoteState(d) {}
+
+// === GAME LOOP ===
+function resetGame() {
+  STATE.score = 0;
+  STATE.elapsed = 0;
+  STATE.spawnTimer = 0;
+  STATE.nextSpawn = 1.3;
+  STATE.groundOffset = 0;
+  STATE.gameOverAt = 0;
+  STATE.result = null;
+
+  CONFIG.speed = 350;
+
+  STATE.rngSeed =
+    ((CONFIG.seed ?? Date.now()) >>> 0) || 1;
+
+  dinosaur.x = 90;
+  dinosaur.y = CONFIG.groundY;
+  dinosaur.vy = 0;
+  dinosaur.jumping = false;
+  dinosaur.ducking = false;
+
+  obstacles.length = 0;
+
+  clearInput();
+}
+
+function frame(now) {
+  const dt = Math.min(
+    Math.max((now - STATE.lastTime) / 1000, 0),
+    0.05
+  );
+
+  STATE.lastTime = now;
+
+  if (STATE.gameMode === "PLAYING") {
+    update(dt);
+  }
+
+  render();
+
+  requestAnimationFrame(frame);
+}
+
+resizeCanvas();
+window.addEventListener("resize", resizeCanvas);
+
+resetGame();
+
+STATE.gameMode = "START";
+STATE.lastTime = performance.now();
+
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>
