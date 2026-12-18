@@ -76,7 +76,7 @@ game-builder-engine/
     │   └── v2.html         # Breakout — Neon Arcade upgrade
     └── dino/
         ├── v1.html         # Dino Runner — Core MVP
-        └── v2.html         # Dino Runner — Design upgrade
+        └── v2.html         # Dino Runner — Dusk Synthwave upgrade
 ```
 
 ---
@@ -86,7 +86,7 @@ game-builder-engine/
 | Game | Mode | V2 Theme | Status | Files |
 |------|------|----------|--------|-------|
 | Breakout | Real-Time | Neon Arcade | V1 & V2 ready | `demos/breakout/v1.html`, `demos/breakout/v2.html` |
-| Dino Runner | Real-Time | — | V1 & V2 ready | `demos/dino/v1.html`, `demos/dino/v2.html` |
+| Dino Runner | Real-Time | Dusk Synthwave | V1 & V2 ready | `demos/dino/v1.html`, `demos/dino/v2.html` |
 
 ---
 
