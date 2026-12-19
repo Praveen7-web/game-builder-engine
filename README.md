@@ -4,6 +4,7 @@ A 4-stage prompt system for generating single-file, zero-dependency HTML5 Canvas
 
 - **Live Showcase:** https://praveen7-web.github.io/game-builder-engine/
 - **Repository:** https://github.com/Praveen7-web/game-builder-engine
+- **Current Release:** `v3.0` (Step 3 complete — V1, V2, and V3 pairs live)
 
 ---
 
@@ -26,8 +27,8 @@ Before designing the prompts, every browser game was broken down into six essent
   Generates playable 1-player Real-Time and Turn-Based games with an 11-section architecture, seeded RNG, high-DPI scaling, touch controls, focus auto-pause, 500 ms restart lockout, and empty Step 3/4 hooks.
 - [x] **Step 2 — Design & Visual Polish (`prompts/v2_design.md`)**  
   Upgrades any Step 1 game with a cohesive theme palette, high-DPI cached backdrop, procedural Canvas 2D art, polished HUD/overlays, and isolated cosmetic VFX while keeping Step 1 gameplay untouched.
-- [ ] **Step 3 — Dynamics, Audio & Storage (`prompts/v3_dynamics.md`)**  
-  Wires up Web Audio synth effects (`AUDIO`), saved high scores (`STORAGE`), difficulty curves, and power-ups.
+- [x] **Step 3 — Dynamics, Audio & Storage (`prompts/v3_dynamics.md`)** (`v3.0`)  
+  Wires up procedural Web Audio synth effects (`AUDIO`), strict `localStorage` best-score & mute persistence (`STORAGE`), a `>= 32×32` mute button + `M` key toggle, and optional progression while keeping Step 2 visuals and `NETWORK` hooks untouched.
 - [ ] **Step 4 — 2-Player Multiplayer (`prompts/v4_multiplayer.md`)**  
   Adds local 2-player controls (`CONFIG.controls.p2`) or replaces the isolated `opponent` controller with network sync via `NETWORK`.
 
@@ -39,17 +40,17 @@ Every generated game `.html` file keeps these 11 sections in exact order:
 
 | # | Section | Responsibility | Changed In |
 |---|---------|----------------|------------|
-| 1 | `CONFIG` | Logical dimensions, speeds, seed, `controls.p1`, Pause rect, `theme` | V1 (+ `theme` only in V2) |
-| 2 | `STATE` | `gameMode`, `result`, `score`, `sessionBest`, `rngSeed`, `gameOverAt` | V1 (locked in V2) |
-| 3 | `ENTITIES` | `players[]`, separate `opponent`, hazards/items/board | V1 (locked in V2) |
-| 4 | `INPUT` | `keysDown`, tap queue, logical pointer mapping, touch support | V1 (locked in V2) |
-| 5 | `PHYSICS & COLLISION` | Delta-time movement, swept checks, or board validation | V1 (locked in V2) |
-| 6 | `UPDATE` | Game rules, spawning, scoring, win/lose/draw, bot moves | V1 (locked in V2) |
-| 7 | `RENDER & UI` | Canvas 2D art, HUD, overlays, isolated `vfx` object & backdrop cache | V1 → upgraded in V2 |
-| 8 | `AUDIO` | Empty `playSound(name)` hook wired to gameplay events | Filled in V3 |
-| 9 | `STORAGE` | Empty `saveScore(s)` / `loadScore()` hooks | Filled in V3 |
+| 1 | `CONFIG` | Logical dimensions, speeds, seed, `controls.p1`, Pause rect, `theme`, `audio`, `storage` | V1 (+ `theme` in V2; + `audio`/`storage` in V3) |
+| 2 | `STATE` | `gameMode`, `result`, `score`, `sessionBest`, `muted`, `bestAtRunStart`, `newBest`, `rngSeed`, `gameOverAt` | V1 (locked in V2; + persistence flags in V3) |
+| 3 | `ENTITIES` | `players[]`, separate `opponent`, hazards/items/board | V1 (locked in V2 & V3) |
+| 4 | `INPUT` | `keysDown`, tap queue, logical pointer mapping, touch support, mute toggle | V1 (locked in V2; + mute in V3) |
+| 5 | `PHYSICS & COLLISION` | Delta-time movement, swept checks, or board validation | V1 (locked in V2 & V3) |
+| 6 | `UPDATE` | Game rules, spawning, scoring, win/lose/draw, bot moves | V1 (locked in V2; + `newBest` in V3) |
+| 7 | `RENDER & UI` | Canvas 2D art, HUD, mute icon, overlays, isolated `vfx` object & backdrop cache | V1 → V2 (+ mute button in V3) |
+| 8 | `AUDIO` | Procedural Web Audio `playSound(name)`, cooldown throttling, gesture unlock & `visibilitychange` | Filled in V3 |
+| 9 | `STORAGE` | Strict `saveScore(s)` / `loadScore()` / `saveMuted(m)` / `loadMuted()` with fixed keys | Filled in V3 |
 | 10 | `NETWORK` | Empty `sendState()` / `onRemoteState(d)` hooks | Filled in V4 |
-| 11 | `GAME LOOP` | Single `requestAnimationFrame` loop with clamped `dt <= 0.05` | V1 (locked in V2) |
+| 11 | `GAME LOOP` | Single `requestAnimationFrame` loop with clamped `dt <= 0.05` | V1 (locked in V2 & V3) |
 
 ### Key Step 2 Guardrails
 
@@ -65,28 +66,31 @@ Every generated game `.html` file keeps these 11 sections in exact order:
 
 ```text
 game-builder-engine/
-├── index.html              # Live V1 vs. V2 showcase hub & prompt viewer
+├── index.html              # Live V1 → V2 → V3 showcase hub & prompt viewer
 ├── README.md               # Architecture, roadmap & usage guide
 ├── prompts/
 │   ├── v1_solo.md          # Step 1: Solo MVP prompt
-│   └── v2_design.md        # Step 2: Design & VFX prompt
+│   ├── v2_design.md        # Step 2: Design & VFX prompt
+│   └── v3_dynamics.md      # Step 3: Audio & Persistence prompt
 └── demos/
     ├── breakout/
     │   ├── v1.html         # Breakout — Core MVP
-    │   └── v2.html         # Breakout — Neon Arcade upgrade
+    │   ├── v2.html         # Breakout — Neon Arcade upgrade
+    │   └── v3.html         # Breakout — Audio & Persistence (v3.0)
     └── dino/
         ├── v1.html         # Dino Runner — Core MVP
-        └── v2.html         # Dino Runner — Dusk Synthwave upgrade
+        ├── v2.html         # Dino Runner — Dusk Synthwave upgrade
+        └── v3.html         # Dino Runner — Audio & Persistence (v3.0)
 ```
 
 ---
 
 ## Demo Status
 
-| Game | Mode | V2 Theme | Status | Files |
-|------|------|----------|--------|-------|
-| Breakout | Real-Time | Neon Arcade | V1 & V2 ready | `demos/breakout/v1.html`, `demos/breakout/v2.html` |
-| Dino Runner | Real-Time | Dusk Synthwave | V1 & V2 ready | `demos/dino/v1.html`, `demos/dino/v2.html` |
+| Game | Mode | V2 Theme | V3 Storage Keys (`localStorage`) | Status | Files |
+|------|------|----------|----------------------------------|--------|-------|
+| Breakout | Real-Time | Neon Arcade | `gbe:breakout:best:v1`, `gbe:breakout:muted:v1` | V1, V2 & V3 ready (`v3.0`) | `demos/breakout/v1.html`, `demos/breakout/v2.html`, `demos/breakout/v3.html` |
+| Dino Runner | Real-Time | Dusk Synthwave | `gbe:dino:best:v1`, `gbe:dino:muted:v1` | V1, V2 & V3 ready (`v3.0`) | `demos/dino/v1.html`, `demos/dino/v2.html`, `demos/dino/v3.html` |
 
 ---
 
@@ -95,7 +99,8 @@ game-builder-engine/
 1. **Generate V1:** Open `prompts/v1_solo.md`, enter the game idea (and optional twist), run it, and save the full output as `demos/<game>/v1.html`.
 2. **Verify V1:** Test keyboard/mouse/touch input, Pause (`P` + button), 10 consecutive restarts (speed stays constant), focus auto-pause, and zero console errors.
 3. **Upgrade to V2:** Open `prompts/v2_design.md`, choose a visual theme, paste the entire `v1.html` file into the input block, run it, and save as `demos/<game>/v2.html`.
-4. **Publish to Hub:** Add the entry in the `GAMES` array inside `index.html`, then flip `v1Ready` / `v2Ready` to `true` as each file is added (and fill in `theme` for V2).
+4. **Upgrade to V3:** Open `prompts/v3_dynamics.md`, set the dynamics scope and fixed `CONFIG.storage` keys, paste the entire `v2.html` file into the input block, run it, and save as `demos/<game>/v3.html`.
+5. **Publish to Hub:** Add the entry in the `GAMES` array inside `index.html`, then flip `v1Ready` / `v2Ready` / `v3Ready` to `true` as each file is added (and fill in `theme` for V2).
 
 ---
 
