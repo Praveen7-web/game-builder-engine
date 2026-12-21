@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HTML5 Game Builder Engine - V1 to V3 Showcase</title>
-  <meta name="description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP, V2 design, and V3 dynamics versions side by side." />
-  <meta property="og:title" content="HTML5 Game Builder Engine - V1 to V3 Showcase" />
-  <meta property="og:description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP, V2 design, and V3 dynamics versions side by side." />
+  <title>HTML5 Game Builder Engine - V1 to V4 Showcase</title>
+  <meta name="description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP, V2 design, V3 dynamics, and V4 2-player versions side by side." />
+  <meta property="og:title" content="HTML5 Game Builder Engine - V1 to V4 Showcase" />
+  <meta property="og:description" content="A 4-stage prompt system that generates single-file HTML5 browser games. Compare the V1 MVP, V2 design, V3 dynamics, and V4 2-player versions side by side." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://praveen7-web.github.io/game-builder-engine/" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E" />
@@ -81,6 +81,15 @@
       border-color: #22c55e;
       background: linear-gradient(135deg, rgba(34, 197, 94, 0.36), rgba(56, 189, 248, 0.28));
     }
+    .btn-v4 {
+      border-color: rgba(250, 204, 21, 0.55);
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(244, 114, 182, 0.2));
+      color: #fef9c3;
+    }
+    .btn-v4:hover {
+      border-color: #facc15;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.34), rgba(244, 114, 182, 0.3));
+    }
     .btn.disabled {
       cursor: not-allowed; color: var(--muted); background: transparent;
       border-style: dashed; transform: none;
@@ -124,7 +133,7 @@
     .card h3 { font-size: 20px; margin-bottom: 6px; }
     .card p { font-size: 14px; color: var(--muted); }
     .soon { color: #fde047; font-size: 13px; margin-top: 8px; }
-    .card-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .card-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 
     .arch-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
     .arch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 14px; }
@@ -171,17 +180,18 @@
   <div class="container" id="page">
     <header>
       <div>
-        <div class="eyebrow"><span class="dot" aria-hidden="true"></span> Stage 3 of 4 complete</div>
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span> Stage 4 of 4 complete</div>
         <h1>HTML5 Game Builder Engine</h1>
         <p class="subtitle">
           A 4-stage prompt system that generates single-file browser games with no external assets.
-          Stage 1 builds the core mechanics. Stage 2 adds theme, HUD and effects. Stage 3 adds Web Audio sound effects and persistent high scores.
+          Stage 1 builds core mechanics. Stage 2 adds theme, HUD and effects. Stage 3 adds Web Audio and saved high scores. Stage 4 adds fair same-device 2-player mode.
         </p>
       </div>
       <div class="header-actions" id="header-actions">
         <button type="button" class="btn" onclick="openPrompt('prompts/v1_solo.md', this)">View V1 prompt</button>
         <button type="button" class="btn" onclick="openPrompt('prompts/v2_design.md', this)">View V2 prompt</button>
         <button type="button" class="btn" onclick="openPrompt('prompts/v3_dynamics.md', this)">View V3 prompt</button>
+        <button type="button" class="btn" onclick="openPrompt('prompts/v4_multiplayer.md', this)">View V4 prompt</button>
       </div>
     </header>
 
@@ -202,14 +212,14 @@
         <h3>Dynamics &amp; audio</h3>
         <p>Web Audio synth effects, saved high scores, and mute toggle.</p>
       </div>
-      <div class="stage">
-        <div class="stage-top"><span class="stage-num">STEP 4</span><span class="badge badge-next">Next</span></div>
+      <div class="stage done">
+        <div class="stage-top"><span class="stage-num">STEP 4</span><span class="badge badge-done">Done</span></div>
         <h3>2-player multiplayer</h3>
-        <p>Local two-player or network play.</p>
+        <p>Same-device 1P / 2P switch, Dual-Lane Race, multi-touch, and PvP stats.</p>
       </div>
     </section>
 
-    <h2 class="section-title">Playable V1 → V2 → V3 demos</h2>
+    <h2 class="section-title">Playable V1 → V2 → V3 → V4 demos</h2>
     <section class="grid" id="demo-grid">
       <noscript>
         <p class="subtitle" style="grid-column: 1 / -1;">Enable JavaScript to see the demos.</p>
@@ -225,11 +235,11 @@
         <div class="arch-item"><strong>Single file</strong><span>One .html page, no external images, fonts or audio.</span></div>
         <div class="arch-item"><strong>Fixed sections</strong><span>CONFIG, STATE, ENTITIES, INPUT, PHYSICS, UPDATE, RENDER and hooks, in order.</span></div>
         <div class="arch-item"><strong>Isolated visuals</strong><span>V2 changes only RENDER and theme settings. Physics and update code stay identical.</span></div>
-        <div class="arch-item"><strong>Ready for later stages</strong><span>AUDIO &amp; STORAGE live in V3; empty NETWORK hooks reserved for Step 4.</span></div>
+        <div class="arch-item"><strong>Ready for online sync</strong><span>AUDIO, STORAGE &amp; 2P live in V4; empty NETWORK hooks reserved for online play.</span></div>
       </div>
     </section>
 
-    <footer>Open V1, V2, and V3 to compare the same mechanics across MVP, visual design, and audio/persistence layers.</footer>
+    <footer>Open V1, V2, V3, and V4 to compare the same mechanics from Solo MVP through Same-Device 2-Player.</footer>
   </div>
 
   <div class="modal-backdrop" id="prompt-modal" onclick="if (event.target === this) closePrompt()">
@@ -251,31 +261,35 @@
     // Update this URL if you name your GitHub repository something else.
     const REPO_URL = "https://github.com/Praveen7-web/game-builder-engine";
 
-    // Toggle v1Ready / v2Ready / v3Ready individually as each demo file is added.
+    // Toggle v1Ready / v2Ready / v3Ready / v4Ready individually as each demo file is added.
     const GAMES = [
       {
         title: "Breakout",
         mode: "REAL-TIME",
         theme: "Neon Arcade",
-        description: "Paddle with keyboard, mouse and touch control, ball physics and brick clearing.",
+        description: "Paddle with keyboard, mouse and touch control, ball physics and brick clearing. V4 adds 2P Dual-Lane Race.",
         v1: "demos/breakout/v1.html",
         v2: "demos/breakout/v2.html",
         v3: "demos/breakout/v3.html",
+        v4: "demos/breakout/v4.html",
         v1Ready: true,
         v2Ready: true,
-        v3Ready: true
+        v3Ready: true,
+        v4Ready: true
       },
       {
         title: "Dino Runner",
         mode: "REAL-TIME",
         theme: "Dusk Synthwave",
-        description: "Endless runner focused on timing jumps and clearing incoming obstacles.",
+        description: "Endless runner focused on timing jumps and clearing incoming obstacles. V4 adds 2P Dual-Lane Race.",
         v1: "demos/dino/v1.html",
         v2: "demos/dino/v2.html",
         v3: "demos/dino/v3.html",
+        v4: "demos/dino/v4.html",
         v1Ready: true,
         v2Ready: true,
-        v3Ready: true
+        v3Ready: true,
+        v4Ready: true
       }
     ];
 
@@ -306,12 +320,14 @@
       const actions =
         demoButton("V1 (MVP)", "V1", g.v1, "btn-v1", g.v1Ready, g.title) +
         demoButton("V2 (Design)", "V2", g.v2, "btn-v2", g.v2Ready, g.title) +
-        demoButton("V3 (Dynamics)", "V3", g.v3, "btn-v3", g.v3Ready, g.title);
+        demoButton("V3 (Dynamics)", "V3", g.v3, "btn-v3", g.v3Ready, g.title) +
+        demoButton("V4 (2-Player)", "V4", g.v4, "btn-v4", g.v4Ready, g.title);
 
       let statusNote = "";
-      if (!g.v1Ready && !g.v2Ready && !g.v3Ready) statusNote = '<p class="soon">Coming soon</p>';
+      if (!g.v1Ready && !g.v2Ready && !g.v3Ready && !g.v4Ready) statusNote = '<p class="soon">Coming soon</p>';
       else if (g.v1Ready && !g.v2Ready) statusNote = '<p class="soon">V2 coming soon</p>';
       else if (g.v2Ready && !g.v3Ready) statusNote = '<p class="soon">V3 coming soon</p>';
+      else if (g.v3Ready && !g.v4Ready) statusNote = '<p class="soon">V4 coming soon</p>';
 
       return '<article class="card">' +
         '<div>' +
