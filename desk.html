@@ -126,6 +126,52 @@
       width: 100%; height: 520px; border: 1px solid var(--border);
       border-radius: 12px; background: #070b16; display: block;
     }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .byo-details {
+      position: relative; font-size: 13px; color: var(--muted);
+    }
+    .byo-details summary {
+      cursor: pointer; list-style: none; padding: 9px 14px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
+      font-weight: 600; font-size: 13px; user-select: none;
+    }
+    .byo-details summary::-webkit-details-marker { display: none; }
+    .byo-details summary:hover { background: var(--surface-hover); border-color: #3b4f73; }
+    .byo-panel {
+      margin-top: 8px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface);
+      display: flex; flex-direction: column; gap: 6px; min-width: 260px;
+    }
+    .byo-panel input {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-size: 13px; font-family: inherit;
+    }
+    .byo-panel small { font-size: 11px; color: var(--muted); }
+    .warnings-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+    }
+    .warning-badge {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.5);
+      color: #fef08a;
+    }
+    .source-panel {
+      margin-top: 12px; border: 1px solid var(--border); border-radius: 12px;
+      background: #070b16; padding: 12px; max-height: 360px; overflow: auto;
+    }
+    .source-panel pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; line-height: 1.45; color: #e2e8f0; white-space: pre; margin: 0;
+    }
+    .stage-pill-v0 {
+      background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.4); color: #bae6fd;
+    }
+    .stage-pill-v0-yes {
+      background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.5); color: #bbf7d0;
+    }
+    .stage-pill-v0-no {
+      background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.5); color: #fecdd3;
+    }
     .preview-note {
       font-size: 12px; color: var(--muted); margin-top: 10px; text-align: center;
     }
@@ -143,7 +189,23 @@
         <h1>Game Builder Desk</h1>
         <p class="subtitle">Check an idea against the 7 engine limits, build V1, and upgrade on demand through V4.</p>
       </div>
-      <a class="btn" href="index.html">Showcase Hub</a>
+      <div class="header-actions">
+        <details class="byo-details">
+          <summary>Use my own API key</summary>
+          <div class="byo-panel">
+            <input
+              id="byo-key-input"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Gemini API key"
+              aria-label="Your Gemini API key"
+            />
+            <small>Kept in memory only for this tab. Never stored.</small>
+          </div>
+        </details>
+        <a class="btn" href="index.html">Showcase Hub</a>
+      </div>
     </header>
 
     <section class="panel">
@@ -184,9 +246,11 @@
 
     <section id="workspace-panel" class="panel hidden">
       <div id="spec-chips" class="chips"></div>
+      <div id="warnings-bar" class="warnings-bar hidden" aria-live="polite"></div>
 
       <div class="toolbar">
         <div class="stage-group">
+          <button id="btn-v0" class="btn stage-pill-v0" type="button" disabled>V0 Gate</button>
           <button id="btn-v1" class="btn" type="button">V1</button>
           <button id="btn-v2" class="btn" type="button">Upgrade to V2</button>
           <button id="btn-v3" class="btn" type="button">Upgrade to V3</button>
@@ -194,6 +258,8 @@
         </div>
         <div class="action-group">
           <button id="restart-btn" class="btn" type="button">Restart Preview</button>
+          <button id="view-source-btn" class="btn" type="button">View Source</button>
+          <button id="copy-source-btn" class="btn" type="button">Copy Source</button>
           <button id="download-btn" class="btn btn-primary" type="button">Download</button>
         </div>
       </div>
@@ -205,6 +271,10 @@
         title="Game Preview"
       ></iframe>
 
+      <div id="source-panel" class="source-panel hidden">
+        <pre id="source-code"></pre>
+      </div>
+
       <p class="preview-note">High scores reset inside the sealed preview and save normally in the downloaded HTML file.</p>
     </section>
   </div>
@@ -215,10 +285,14 @@
 
       const state = {
         busy: false,
+        userApiKey: "",
+        gateVerdict: null,
         spec: null,
         slug: "game",
         builds: { v1: null, v2: null, v3: null, v4: null },
+        warnings: { v1: [], v2: [], v3: [], v4: [] },
         activeStage: null,
+        sourceVisible: false,
         lastRequest: null,
         closestIdea: ""
       };
@@ -226,6 +300,7 @@
       const el = {
         form: document.getElementById("idea-form"),
         input: document.getElementById("idea-input"),
+        byoKey: document.getElementById("byo-key-input"),
         submit: document.getElementById("submit-btn"),
         charCount: document.getElementById("char-count"),
         status: document.getElementById("status-line"),
@@ -238,9 +313,15 @@
         tryClosestBtn: document.getElementById("try-closest-btn"),
         workspace: document.getElementById("workspace-panel"),
         chips: document.getElementById("spec-chips"),
+        warningsBar: document.getElementById("warnings-bar"),
         iframe: document.getElementById("preview-frame"),
         restartBtn: document.getElementById("restart-btn"),
+        viewSourceBtn: document.getElementById("view-source-btn"),
+        copySourceBtn: document.getElementById("copy-source-btn"),
+        sourcePanel: document.getElementById("source-panel"),
+        sourceCode: document.getElementById("source-code"),
         downloadBtn: document.getElementById("download-btn"),
+        stageV0: document.getElementById("btn-v0"),
         stageBtns: {
           v1: document.getElementById("btn-v1"),
           v2: document.getElementById("btn-v2"),
@@ -290,16 +371,45 @@
         });
       }
 
+      function renderWarnings(stage) {
+        const list = (stage && Array.isArray(state.warnings[stage])) ? state.warnings[stage] : [];
+        el.warningsBar.innerHTML = "";
+        if (list.length === 0) {
+          el.warningsBar.classList.add("hidden");
+          return;
+        }
+        list.forEach(function (msg) {
+          const badge = document.createElement("span");
+          badge.className = "warning-badge";
+          badge.textContent = "⚠ " + msg;
+          el.warningsBar.appendChild(badge);
+        });
+        el.warningsBar.classList.remove("hidden");
+      }
+
       function showStagePreview(stage) {
         const html = state.builds[stage];
         if (!html) return;
         state.activeStage = stage;
         el.iframe.srcdoc = html;
+        el.sourceCode.textContent = html;
         el.downloadBtn.textContent = "Download " + state.slug + "-" + stage + ".html";
+        renderWarnings(stage);
         updateStageButtons();
       }
 
       function updateStageButtons() {
+        el.stageV0.classList.remove("stage-pill-v0-yes", "stage-pill-v0-no");
+        if (state.gateVerdict === "YES") {
+          el.stageV0.textContent = "V0 Gate: YES";
+          el.stageV0.classList.add("stage-pill-v0-yes");
+        } else if (state.gateVerdict === "NO") {
+          el.stageV0.textContent = "V0 Gate: NO";
+          el.stageV0.classList.add("stage-pill-v0-no");
+        } else {
+          el.stageV0.textContent = "V0 Gate";
+        }
+
         STAGES.forEach(function (st, idx) {
           const btn = el.stageBtns[st];
           const built = Boolean(state.builds[st]);
@@ -324,14 +434,20 @@
 
         const hasActive = Boolean(state.activeStage && state.builds[state.activeStage]);
         el.restartBtn.disabled = state.busy || !hasActive;
+        el.viewSourceBtn.disabled = state.busy || !hasActive;
+        el.copySourceBtn.disabled = state.busy || !hasActive;
         el.downloadBtn.disabled = state.busy || !hasActive;
       }
 
       async function callApi(payload) {
+        const body = Object.assign({}, payload);
+        if (state.userApiKey) {
+          body.apiKey = state.userApiKey;
+        }
         const res = await fetch("/api/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(body)
         });
         let data = null;
         try {
@@ -340,7 +456,10 @@
           data = null;
         }
         if (!res.ok) {
-          const msg = (data && data.error) ? data.error : "Request failed (HTTP " + res.status + ").";
+          let msg = (data && data.error) ? data.error : "Request failed (HTTP " + res.status + ").";
+          if (res.status === 429) {
+            msg = "Quota or rate limit reached (HTTP 429). Please wait for cooldown and click Retry, or use your own API key. (" + msg + ")";
+          }
           const error = new Error(msg);
           error.status = res.status;
           throw error;
@@ -367,6 +486,7 @@
             throw new Error("Server returned an invalid HTML response.");
           }
           state.builds[stage] = data.html;
+          state.warnings[stage] = Array.isArray(data.warnings) ? data.warnings : [];
           el.workspace.classList.remove("hidden");
           showStagePreview(stage);
           setBusy(false, stage.toUpperCase() + " ready (" + (data.model || "model") + ")");
@@ -390,6 +510,7 @@
           }
 
           if (gate.verdict === "NO") {
+            state.gateVerdict = "NO";
             el.refusalReason.textContent = gate.reason || "This idea exceeds the engine limits.";
             const closest = gate.closestBuildable && gate.closestBuildable !== "None"
               ? gate.closestBuildable
@@ -402,11 +523,17 @@
             return;
           }
 
+          state.gateVerdict = "YES";
           state.spec = gate.spec;
           state.slug = (gate.spec && gate.spec.slug) ? gate.spec.slug : "game";
           state.builds = { v1: null, v2: null, v3: null, v4: null };
+          state.warnings = { v1: [], v2: [], v3: [], v4: [] };
           state.activeStage = null;
+          state.sourceVisible = false;
+          el.sourcePanel.classList.add("hidden");
+          el.viewSourceBtn.textContent = "View Source";
           renderChips(state.spec);
+          renderWarnings(null);
           el.workspace.classList.remove("hidden");
           setBusy(false, "V0 passed! Building V1…");
 
@@ -416,6 +543,10 @@
           setBusy(false, "V0 check failed.");
         }
       }
+
+      el.byoKey.addEventListener("input", function () {
+        state.userApiKey = el.byoKey.value.trim();
+      });
 
       el.input.addEventListener("input", function () {
         el.charCount.textContent = el.input.value.length + " / 300";
@@ -472,6 +603,25 @@
         setTimeout(function () {
           el.iframe.srcdoc = html;
         }, 16);
+      });
+
+      el.viewSourceBtn.addEventListener("click", function () {
+        if (!state.activeStage || !state.builds[state.activeStage]) return;
+        state.sourceVisible = !state.sourceVisible;
+        el.sourceCode.textContent = state.builds[state.activeStage];
+        el.sourcePanel.classList.toggle("hidden", !state.sourceVisible);
+        el.viewSourceBtn.textContent = state.sourceVisible ? "Hide Source" : "View Source";
+      });
+
+      el.copySourceBtn.addEventListener("click", async function () {
+        if (!state.activeStage || !state.builds[state.activeStage]) return;
+        const html = state.builds[state.activeStage];
+        try {
+          await navigator.clipboard.writeText(html);
+          el.status.textContent = "Copied " + state.activeStage.toUpperCase() + " source to clipboard.";
+        } catch (err) {
+          showError("Could not copy source to clipboard.");
+        }
       });
 
       el.downloadBtn.addEventListener("click", function () {

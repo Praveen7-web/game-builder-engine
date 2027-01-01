@@ -13,6 +13,18 @@ const PROMPT_FILES = {
 
 const MAX_IDEA_LEN = 300;
 const MAX_PREV_HTML_LEN = 180000;
+const ALLOWED_FORMATS = ["Split-Screen Duel", "Dual-Lane Race", "Alternating Turns"];
+const REQUIRED_SPEC_STRINGS = [
+  "title",
+  "slug",
+  "genre",
+  "goal",
+  "endRule",
+  "winCondition",
+  "p1Controls",
+  "p2Controls",
+  "touchLayout"
+];
 
 function sendJson(res, status, payload) {
   res.statusCode = status;
@@ -53,6 +65,75 @@ function sanitizeSlug(raw) {
     .slice(0, 32)
     .replace(/-+$/g, "");
   return cleaned || "game";
+}
+
+function validateAndNormalizeSpec(rawSpec) {
+  if (!rawSpec || typeof rawSpec !== "object" || Array.isArray(rawSpec)) {
+    return { valid: false, error: "Field 'spec' must be a plain object." };
+  }
+  for (const field of REQUIRED_SPEC_STRINGS) {
+    if (typeof rawSpec[field] !== "string" || !rawSpec[field].trim()) {
+      return { valid: false, error: `Field 'spec.${field}' must be a non-empty string.` };
+    }
+  }
+  if (typeof rawSpec.lowerIsBetter !== "boolean") {
+    return { valid: false, error: "Field 'spec.lowerIsBetter' must be a boolean." };
+  }
+  const format = rawSpec.format.trim();
+  if (!ALLOWED_FORMATS.includes(format)) {
+    return {
+      valid: false,
+      error: `Field 'spec.format' must be one of: ${ALLOWED_FORMATS.join(", ")}.`
+    };
+  }
+  const slug = sanitizeSlug(rawSpec.slug);
+  const spec = {
+    title: rawSpec.title.trim(),
+    slug,
+    genre: rawSpec.genre.trim(),
+    goal: rawSpec.goal.trim(),
+    lowerIsBetter: rawSpec.lowerIsBetter,
+    format,
+    endRule: rawSpec.endRule.trim(),
+    winCondition: rawSpec.winCondition.trim(),
+    p1Controls: rawSpec.p1Controls.trim(),
+    p2Controls: rawSpec.p2Controls.trim(),
+    touchLayout: rawSpec.touchLayout.trim(),
+    bestKey: `gbe:${slug}:best:v1`,
+    muteKey: `gbe:${slug}:muted:v1`,
+    pvpKey: `gbe:${slug}:pvp:v1`
+  };
+  return { valid: true, spec };
+}
+
+function checkBuildWarnings(stage, html, spec) {
+  const warnings = [];
+  const urlMatches = html.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
+  const externalUrls = urlMatches.filter((url) => !/^https?:\/\/(?:www\.)?w3\.org\b/i.test(url));
+  if (externalUrls.length > 0) {
+    warnings.push(`External URL detected (${externalUrls.length}): ${externalUrls[0]}`);
+  }
+  if (/\bMath\.random\s*\(/.test(html)) {
+    warnings.push("Uses Math.random() instead of seeded randomness.");
+  }
+  if (/\blocalStorage\b/.test(html) && !/\btry\s*\{[\s\S]*?\blocalStorage\b/.test(html)) {
+    warnings.push("localStorage used without a try { ... } guard.");
+  }
+  if (stage === "v3" || stage === "v4") {
+    if (!html.includes(spec.bestKey)) {
+      warnings.push(`Missing best-score storage key: ${spec.bestKey}`);
+    }
+    if (!html.includes(spec.muteKey)) {
+      warnings.push(`Missing mute storage key: ${spec.muteKey}`);
+    }
+  }
+  if (stage === "v4" && !html.includes(spec.pvpKey)) {
+    warnings.push(`Missing win-record storage key: ${spec.pvpKey}`);
+  }
+  if (!/\bsendState\b/.test(html) || !/\bonRemoteState\b/.test(html)) {
+    warnings.push("Missing network placeholders (sendState / onRemoteState).");
+  }
+  return warnings;
 }
 
 function stripCodeFences(text) {
@@ -142,13 +223,34 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 405, { error: "Method not allowed. Use POST." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const allowedOriginsRaw = typeof process.env.ALLOWED_ORIGINS === "string"
+    ? process.env.ALLOWED_ORIGINS.trim()
+    : "";
+  if (allowedOriginsRaw) {
+    const allowedOrigins = allowedOriginsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (allowedOrigins.length > 0) {
+      const origin = req.headers && typeof req.headers.origin === "string"
+        ? req.headers.origin.trim()
+        : "";
+      if (!origin || !allowedOrigins.includes(origin)) {
+        return sendJson(res, 403, { error: "Origin not allowed." });
+      }
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
+  }
+
+  const serverApiKey = process.env.GEMINI_API_KEY;
   const gateModel = process.env.GATE_MODEL;
   const buildModel = process.env.BUILD_MODEL;
+  const allowByoKey = process.env.ALLOW_BYO_KEY === "true";
 
-  if (!apiKey || !gateModel || !buildModel) {
+  if (!gateModel || !buildModel) {
     return sendJson(res, 500, {
-      error: "Server is missing required environment variables (GEMINI_API_KEY, GATE_MODEL, BUILD_MODEL)."
+      error: "Server is missing required environment variables (GATE_MODEL, BUILD_MODEL)."
     });
   }
 
@@ -159,6 +261,19 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 400, { error: "Invalid JSON request body." });
   }
 
+  const visitorKey = allowByoKey && body && typeof body.apiKey === "string"
+    ? body.apiKey.trim()
+    : "";
+  const apiKey = visitorKey || serverApiKey;
+
+  if (!apiKey) {
+    return sendJson(res, 500, {
+      error: allowByoKey
+        ? "No API key available. Configure GEMINI_API_KEY on the server or provide your own key."
+        : "Server is missing required environment variable (GEMINI_API_KEY)."
+    });
+  }
+
   const stage = body && typeof body.stage === "string" ? body.stage.trim() : "";
   if (!Object.prototype.hasOwnProperty.call(PROMPT_FILES, stage)) {
     return sendJson(res, 400, { error: "Invalid stage. Allowed values: v0, v1, v2, v3, v4." });
@@ -166,7 +281,7 @@ module.exports = async function handler(req, res) {
 
   const isGate = stage === "v0";
   const idea = typeof body.idea === "string" ? body.idea.trim() : "";
-  const spec = body.spec && typeof body.spec === "object" && !Array.isArray(body.spec) ? body.spec : null;
+  let spec = null;
   const previousHtml = typeof body.previousHtml === "string" ? body.previousHtml : "";
 
   if (isGate) {
@@ -176,9 +291,11 @@ module.exports = async function handler(req, res) {
       });
     }
   } else {
-    if (!spec) {
-      return sendJson(res, 400, { error: "Field 'spec' object is required for stages v1-v4." });
+    const specCheck = validateAndNormalizeSpec(body.spec);
+    if (!specCheck.valid) {
+      return sendJson(res, 400, { error: specCheck.error });
     }
+    spec = specCheck.spec;
     if (stage !== "v1") {
       if (!previousHtml || previousHtml.length > MAX_PREV_HTML_LEN) {
         return sendJson(res, 400, {
@@ -204,7 +321,7 @@ module.exports = async function handler(req, res) {
   const promptText = buildPromptText(stage, basePrompt, idea, spec, previousHtml);
 
   const generationConfig = {
-    maxOutputTokens: isGate ? 2048 : 32768
+    maxOutputTokens: isGate ? 2048 : 65536
   };
   if (isGate) {
     generationConfig.responseMimeType = "application/json";
@@ -243,6 +360,16 @@ module.exports = async function handler(req, res) {
       ? upstreamData.error.message
       : `Upstream Gemini API error (HTTP ${upstreamRes.status}).`;
     return sendJson(res, upstreamRes.status, { error: msg });
+  }
+
+  const finishReason = upstreamData &&
+    upstreamData.candidates &&
+    upstreamData.candidates[0] &&
+    upstreamData.candidates[0].finishReason;
+  if (finishReason === "MAX_TOKENS") {
+    return sendJson(res, 502, {
+      error: "Model output was cut off (MAX_TOKENS). Please retry this stage."
+    });
   }
 
   const modelText = extractGeminiText(upstreamData);
@@ -292,5 +419,6 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  return sendJson(res, 200, { stage, model, html });
+  const warnings = checkBuildWarnings(stage, html, spec);
+  return sendJson(res, 200, { stage, model, html, warnings });
 };
