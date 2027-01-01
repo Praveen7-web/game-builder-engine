@@ -202,6 +202,123 @@ function buildPromptText(stage, basePrompt, idea, spec, previousHtml) {
   return parts.join("\n");
 }
 
+function parseModelList(primaryRaw, fallbackRaw) {
+  const models = [];
+  const seen = new Set();
+  for (const src of [primaryRaw, fallbackRaw]) {
+    if (typeof src !== "string") continue;
+    for (const part of src.split(",")) {
+      const cleaned = part.trim().replace(/^["']+|["']+$/g, "").trim();
+      if (cleaned && !seen.has(cleaned)) {
+        seen.add(cleaned);
+        models.push(cleaned);
+      }
+    }
+  }
+  return models;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callGeminiWithFallback({ models, apiKey, promptText, generationConfig }) {
+  let lastStatus = 502;
+  let lastError = "Failed to reach upstream Gemini API.";
+  let sawTransientOrFallback = false;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const hasMoreModels = i < models.length - 1;
+    const maxAttempts = hasMoreModels ? 1 : 2;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      let upstreamRes;
+      let upstreamText;
+      try {
+        upstreamRes = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: promptText }] }],
+            generationConfig
+          })
+        });
+        upstreamText = await upstreamRes.text();
+      } catch (err) {
+        sawTransientOrFallback = true;
+        lastStatus = (err && err.name === "AbortError") ? 504 : 502;
+        lastError = "Failed to reach upstream Gemini API.";
+        if (!hasMoreModels && attempt < maxAttempts) {
+          await sleep(1200 + Math.floor(Math.random() * 250));
+          continue;
+        }
+        if (hasMoreModels) {
+          await sleep(500);
+        }
+        break;
+      }
+
+      let upstreamData = null;
+      try {
+        upstreamData = JSON.parse(upstreamText);
+      } catch (err) {
+        upstreamData = null;
+      }
+
+      if (upstreamRes.ok) {
+        return { ok: true, model, data: upstreamData };
+      }
+
+      const status = upstreamRes.status;
+      const msg = (upstreamData && upstreamData.error && upstreamData.error.message)
+        ? upstreamData.error.message
+        : `Upstream Gemini API error (HTTP ${status}).`;
+
+      lastStatus = status;
+      lastError = msg;
+
+      if (status === 400 || status === 401 || status === 403) {
+        return { ok: false, status, error: msg };
+      }
+
+      if (status === 404) {
+        if (hasMoreModels) {
+          sawTransientOrFallback = true;
+          break;
+        }
+        return { ok: false, status, error: msg };
+      }
+
+      if (status === 503 || status === 429) {
+        sawTransientOrFallback = true;
+        if (!hasMoreModels && attempt < maxAttempts) {
+          await sleep(1200 + Math.floor(Math.random() * 250));
+          continue;
+        }
+        if (hasMoreModels) {
+          await sleep(500);
+        }
+        break;
+      }
+
+      return { ok: false, status, error: msg };
+    }
+  }
+
+  return {
+    ok: false,
+    status: lastStatus,
+    error: sawTransientOrFallback
+      ? `All configured models are currently busy or unavailable (HTTP ${lastStatus}). Please retry shortly.`
+      : lastError
+  };
+}
+
 function extractGeminiText(data) {
   const parts = data &&
     data.candidates &&
@@ -244,11 +361,11 @@ module.exports = async function handler(req, res) {
   }
 
   const serverApiKey = process.env.GEMINI_API_KEY;
-  const gateModel = process.env.GATE_MODEL;
-  const buildModel = process.env.BUILD_MODEL;
+  const gateModels = parseModelList(process.env.GATE_MODEL, process.env.GATE_FALLBACK_MODEL);
+  const buildModels = parseModelList(process.env.BUILD_MODEL, process.env.BUILD_FALLBACK_MODEL);
   const allowByoKey = process.env.ALLOW_BYO_KEY === "true";
 
-  if (!gateModel || !buildModel) {
+  if (gateModels.length === 0 || buildModels.length === 0) {
     return sendJson(res, 500, {
       error: "Server is missing required environment variables (GATE_MODEL, BUILD_MODEL)."
     });
@@ -317,7 +434,7 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 500, { error: `Failed to load prompt file for stage '${stage}'.` });
   }
 
-  const model = isGate ? gateModel : buildModel;
+  const models = isGate ? gateModels : buildModels;
   const promptText = buildPromptText(stage, basePrompt, idea, spec, previousHtml);
 
   const generationConfig = {
@@ -327,40 +444,19 @@ module.exports = async function handler(req, res) {
     generationConfig.responseMimeType = "application/json";
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const upstream = await callGeminiWithFallback({
+    models,
+    apiKey,
+    promptText,
+    generationConfig
+  });
 
-  let upstreamRes;
-  let upstreamText;
-  try {
-    upstreamRes = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: promptText }] }],
-        generationConfig
-      })
-    });
-    upstreamText = await upstreamRes.text();
-  } catch (err) {
-    return sendJson(res, 502, { error: "Failed to reach upstream Gemini API." });
+  if (!upstream.ok) {
+    return sendJson(res, upstream.status, { error: upstream.error });
   }
 
-  let upstreamData = null;
-  try {
-    upstreamData = JSON.parse(upstreamText);
-  } catch (err) {
-    upstreamData = null;
-  }
-
-  if (!upstreamRes.ok) {
-    const msg = (upstreamData && upstreamData.error && upstreamData.error.message)
-      ? upstreamData.error.message
-      : `Upstream Gemini API error (HTTP ${upstreamRes.status}).`;
-    return sendJson(res, upstreamRes.status, { error: msg });
-  }
+  const model = upstream.model;
+  const upstreamData = upstream.data;
 
   const finishReason = upstreamData &&
     upstreamData.candidates &&
