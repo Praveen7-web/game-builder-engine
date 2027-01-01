@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self';" />
+  <title>Game Builder Desk</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-alt: #0f1520;
+      --surface-hover: #1a2333;
+      --border: #243046;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --purple: #a855f7;
+      --green: #22c55e;
+      --amber: #facc15;
+      --red: #f43f5e;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #172033, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 24px 18px 48px;
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end;
+      gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 22px;
+    }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent);
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 4px 10px; border-radius: 999px; margin-bottom: 8px;
+    }
+    h1 { font-size: clamp(22px, 3.5vw, 30px); font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { font-size: 14px; color: var(--muted); }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+    }
+    .input-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .idea-input {
+      flex: 1 1 320px; padding: 12px 14px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-alt);
+      color: var(--text); font-size: 15px; font-family: inherit;
+    }
+    .idea-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .idea-meta {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted); margin-top: 8px; gap: 8px; flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 10px; font-size: 14px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-alt); color: var(--text);
+      font-family: inherit; cursor: pointer; text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-hover); border-color: #3b4f73; }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .btn-primary {
+      background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.55); color: #e0f2fe;
+    }
+    .btn-primary:hover:not(:disabled) { background: rgba(56, 189, 248, 0.28); border-color: var(--accent); }
+    .btn-active {
+      background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.65); color: #dcfce7;
+    }
+    .btn-upgrade {
+      background: linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(56, 189, 248, 0.2));
+      border-color: rgba(168, 85, 247, 0.6); color: #f3e8ff;
+    }
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.18); border-color: rgba(244, 63, 94, 0.55); color: #ffe4e6;
+    }
+
+    .hidden { display: none !important; }
+    .status-line { font-size: 13px; color: var(--accent); font-weight: 600; }
+
+    .error-banner {
+      background: rgba(244, 63, 94, 0.12); border: 1px solid rgba(244, 63, 94, 0.5);
+      border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      color: #fecdd3; font-size: 14px;
+    }
+    .refusal-card {
+      background: rgba(244, 63, 94, 0.1); border: 1px solid rgba(244, 63, 94, 0.55);
+      border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+    }
+    .refusal-badge {
+      display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: 0.08em;
+      padding: 3px 10px; border-radius: 999px; background: rgba(244, 63, 94, 0.25);
+      color: #fda4af; margin-bottom: 8px;
+    }
+    .refusal-card p { font-size: 14px; margin-bottom: 8px; }
+    .closest-box {
+      background: rgba(11, 15, 23, 0.7); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 10px 0 12px;
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .chip {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px;
+      background: rgba(11, 15, 23, 0.75); border: 1px solid var(--border); color: var(--muted);
+    }
+    .chip strong { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+
+    .toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+    }
+    .stage-group, .action-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .preview-frame {
+      width: 100%; height: 520px; border: 1px solid var(--border);
+      border-radius: 12px; background: #070b16; display: block;
+    }
+    .preview-note {
+      font-size: 12px; color: var(--muted); margin-top: 10px; text-align: center;
+    }
+    @media (max-width: 560px) {
+      .preview-frame { height: 420px; }
+      .input-row .btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="eyebrow">Lean MVP · 4-Stage Pipeline</div>
+        <h1>Game Builder Desk</h1>
+        <p class="subtitle">Check an idea against the 7 engine limits, build V1, and upgrade on demand through V4.</p>
+      </div>
+      <a class="btn" href="index.html">Showcase Hub</a>
+    </header>
+
+    <section class="panel">
+      <form id="idea-form">
+        <div class="input-row">
+          <input
+            id="idea-input"
+            class="idea-input"
+            type="text"
+            maxlength="300"
+            placeholder="Describe a 2D browser game (e.g. 'Neon Pong 2P duel to 7 points')"
+            aria-label="Game idea"
+            required
+          />
+          <button id="submit-btn" class="btn btn-primary" type="submit">Check &amp; Build</button>
+        </div>
+        <div class="idea-meta">
+          <span id="char-count">0 / 300</span>
+          <span id="status-line" class="status-line">Ready</span>
+        </div>
+      </form>
+    </section>
+
+    <div id="error-banner" class="error-banner hidden" role="alert">
+      <span id="error-text"></span>
+      <button id="retry-btn" class="btn btn-danger" type="button">Retry</button>
+    </div>
+
+    <section id="refusal-card" class="refusal-card hidden" aria-live="polite">
+      <div class="refusal-badge">VERDICT: NO</div>
+      <p id="refusal-reason"></p>
+      <div class="closest-box">
+        <strong>Closest buildable idea:</strong>
+        <span id="refusal-closest"></span>
+      </div>
+      <button id="try-closest-btn" class="btn btn-primary" type="button">Try Closest Build</button>
+    </section>
+
+    <section id="workspace-panel" class="panel hidden">
+      <div id="spec-chips" class="chips"></div>
+
+      <div class="toolbar">
+        <div class="stage-group">
+          <button id="btn-v1" class="btn" type="button">V1</button>
+          <button id="btn-v2" class="btn" type="button">Upgrade to V2</button>
+          <button id="btn-v3" class="btn" type="button">Upgrade to V3</button>
+          <button id="btn-v4" class="btn" type="button">Upgrade to V4</button>
+        </div>
+        <div class="action-group">
+          <button id="restart-btn" class="btn" type="button">Restart Preview</button>
+          <button id="download-btn" class="btn btn-primary" type="button">Download</button>
+        </div>
+      </div>
+
+      <iframe
+        id="preview-frame"
+        class="preview-frame"
+        sandbox="allow-scripts"
+        title="Game Preview"
+      ></iframe>
+
+      <p class="preview-note">High scores reset inside the sealed preview and save normally in the downloaded HTML file.</p>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const STAGES = ["v1", "v2", "v3", "v4"];
+
+      const state = {
+        busy: false,
+        spec: null,
+        slug: "game",
+        builds: { v1: null, v2: null, v3: null, v4: null },
+        activeStage: null,
+        lastRequest: null,
+        closestIdea: ""
+      };
+
+      const el = {
+        form: document.getElementById("idea-form"),
+        input: document.getElementById("idea-input"),
+        submit: document.getElementById("submit-btn"),
+        charCount: document.getElementById("char-count"),
+        status: document.getElementById("status-line"),
+        errorBanner: document.getElementById("error-banner"),
+        errorText: document.getElementById("error-text"),
+        retryBtn: document.getElementById("retry-btn"),
+        refusalCard: document.getElementById("refusal-card"),
+        refusalReason: document.getElementById("refusal-reason"),
+        refusalClosest: document.getElementById("refusal-closest"),
+        tryClosestBtn: document.getElementById("try-closest-btn"),
+        workspace: document.getElementById("workspace-panel"),
+        chips: document.getElementById("spec-chips"),
+        iframe: document.getElementById("preview-frame"),
+        restartBtn: document.getElementById("restart-btn"),
+        downloadBtn: document.getElementById("download-btn"),
+        stageBtns: {
+          v1: document.getElementById("btn-v1"),
+          v2: document.getElementById("btn-v2"),
+          v3: document.getElementById("btn-v3"),
+          v4: document.getElementById("btn-v4")
+        }
+      };
+
+      function setBusy(busy, message) {
+        state.busy = busy;
+        el.submit.disabled = busy;
+        el.tryClosestBtn.disabled = busy;
+        el.retryBtn.disabled = busy;
+        if (message) el.status.textContent = message;
+        updateStageButtons();
+      }
+
+      function showError(message) {
+        el.errorText.textContent = message;
+        el.errorBanner.classList.remove("hidden");
+      }
+
+      function hideError() {
+        el.errorBanner.classList.add("hidden");
+        el.errorText.textContent = "";
+      }
+
+      function renderChips(spec) {
+        el.chips.innerHTML = "";
+        if (!spec) return;
+        const items = [
+          ["Format", spec.format || "—"],
+          ["End Rule", spec.endRule || "—"],
+          ["P1", spec.p1Controls || "—"],
+          ["P2", spec.p2Controls || "—"],
+          ["Touch", spec.touchLayout || "—"],
+          ["Keys", `${spec.bestKey || ""} · ${spec.muteKey || ""} · ${spec.pvpKey || ""}`]
+        ];
+        items.forEach(function (pair) {
+          const span = document.createElement("span");
+          span.className = "chip";
+          const strong = document.createElement("strong");
+          strong.textContent = pair[0] + ": ";
+          span.appendChild(strong);
+          span.appendChild(document.createTextNode(pair[1]));
+          el.chips.appendChild(span);
+        });
+      }
+
+      function showStagePreview(stage) {
+        const html = state.builds[stage];
+        if (!html) return;
+        state.activeStage = stage;
+        el.iframe.srcdoc = html;
+        el.downloadBtn.textContent = "Download " + state.slug + "-" + stage + ".html";
+        updateStageButtons();
+      }
+
+      function updateStageButtons() {
+        STAGES.forEach(function (st, idx) {
+          const btn = el.stageBtns[st];
+          const built = Boolean(state.builds[st]);
+          const prevBuilt = idx === 0 ? Boolean(state.spec) : Boolean(state.builds[STAGES[idx - 1]]);
+
+          btn.classList.remove("btn-active", "btn-upgrade");
+
+          if (built) {
+            btn.textContent = st.toUpperCase();
+            btn.disabled = state.busy;
+            if (state.activeStage === st) {
+              btn.classList.add("btn-active");
+            }
+          } else {
+            btn.textContent = idx === 0 ? "Build V1" : "Upgrade to " + st.toUpperCase();
+            btn.disabled = state.busy || !prevBuilt;
+            if (prevBuilt) {
+              btn.classList.add("btn-upgrade");
+            }
+          }
+        });
+
+        const hasActive = Boolean(state.activeStage && state.builds[state.activeStage]);
+        el.restartBtn.disabled = state.busy || !hasActive;
+        el.downloadBtn.disabled = state.busy || !hasActive;
+      }
+
+      async function callApi(payload) {
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (err) {
+          data = null;
+        }
+        if (!res.ok) {
+          const msg = (data && data.error) ? data.error : "Request failed (HTTP " + res.status + ").";
+          const error = new Error(msg);
+          error.status = res.status;
+          throw error;
+        }
+        return data;
+      }
+
+      async function runStage(stage) {
+        if (!state.spec) return;
+        const idx = STAGES.indexOf(stage);
+        const previousHtml = idx > 0 ? state.builds[STAGES[idx - 1]] : undefined;
+        if (idx > 0 && !previousHtml) return;
+
+        const payload = { stage: stage, spec: state.spec };
+        if (previousHtml) payload.previousHtml = previousHtml;
+
+        state.lastRequest = { type: "stage", stage: stage };
+        hideError();
+        setBusy(true, "Building " + stage.toUpperCase() + "… please wait");
+
+        try {
+          const data = await callApi(payload);
+          if (!data || typeof data.html !== "string") {
+            throw new Error("Server returned an invalid HTML response.");
+          }
+          state.builds[stage] = data.html;
+          el.workspace.classList.remove("hidden");
+          showStagePreview(stage);
+          setBusy(false, stage.toUpperCase() + " ready (" + (data.model || "model") + ")");
+        } catch (err) {
+          showError(err.message);
+          setBusy(false, "Error building " + stage.toUpperCase() + " — previous stage kept intact.");
+        }
+      }
+
+      async function runGate(idea) {
+        state.lastRequest = { type: "v0", idea: idea };
+        hideError();
+        el.refusalCard.classList.add("hidden");
+        setBusy(true, "Checking feasibility (V0 Gatekeeper)…");
+
+        try {
+          const data = await callApi({ stage: "v0", idea: idea });
+          const gate = data && data.gate;
+          if (!gate || (gate.verdict !== "YES" && gate.verdict !== "NO")) {
+            throw new Error("Server returned an invalid V0 verdict.");
+          }
+
+          if (gate.verdict === "NO") {
+            el.refusalReason.textContent = gate.reason || "This idea exceeds the engine limits.";
+            const closest = gate.closestBuildable && gate.closestBuildable !== "None"
+              ? gate.closestBuildable
+              : "";
+            state.closestIdea = closest;
+            el.refusalClosest.textContent = closest || "None";
+            el.tryClosestBtn.classList.toggle("hidden", !closest);
+            el.refusalCard.classList.remove("hidden");
+            setBusy(false, "Refused by V0 Gatekeeper.");
+            return;
+          }
+
+          state.spec = gate.spec;
+          state.slug = (gate.spec && gate.spec.slug) ? gate.spec.slug : "game";
+          state.builds = { v1: null, v2: null, v3: null, v4: null };
+          state.activeStage = null;
+          renderChips(state.spec);
+          el.workspace.classList.remove("hidden");
+          setBusy(false, "V0 passed! Building V1…");
+
+          await runStage("v1");
+        } catch (err) {
+          showError(err.message);
+          setBusy(false, "V0 check failed.");
+        }
+      }
+
+      el.input.addEventListener("input", function () {
+        el.charCount.textContent = el.input.value.length + " / 300";
+      });
+
+      el.form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (state.busy) return;
+        const idea = el.input.value.trim();
+        if (!idea) return;
+
+        if (state.builds.v1) {
+          const ok = window.confirm("Replace the current built game with a new idea?");
+          if (!ok) return;
+        }
+        runGate(idea);
+      });
+
+      el.tryClosestBtn.addEventListener("click", function () {
+        if (state.busy || !state.closestIdea) return;
+        if (state.builds.v1) {
+          const ok = window.confirm("Replace the current built game with the closest buildable idea?");
+          if (!ok) return;
+        }
+        el.input.value = state.closestIdea.slice(0, 300);
+        el.charCount.textContent = el.input.value.length + " / 300";
+        runGate(el.input.value.trim());
+      });
+
+      el.retryBtn.addEventListener("click", function () {
+        if (state.busy || !state.lastRequest) return;
+        if (state.lastRequest.type === "v0") {
+          runGate(state.lastRequest.idea);
+        } else {
+          runStage(state.lastRequest.stage);
+        }
+      });
+
+      STAGES.forEach(function (st) {
+        el.stageBtns[st].addEventListener("click", function () {
+          if (state.busy) return;
+          if (state.builds[st]) {
+            showStagePreview(st);
+          } else {
+            runStage(st);
+          }
+        });
+      });
+
+      el.restartBtn.addEventListener("click", function () {
+        if (!state.activeStage || !state.builds[state.activeStage]) return;
+        const html = state.builds[state.activeStage];
+        el.iframe.srcdoc = "";
+        setTimeout(function () {
+          el.iframe.srcdoc = html;
+        }, 16);
+      });
+
+      el.downloadBtn.addEventListener("click", function () {
+        if (!state.activeStage || !state.builds[state.activeStage]) return;
+        const html = state.builds[state.activeStage];
+        const filename = state.slug + "-" + state.activeStage + ".html";
+        const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+
+      updateStageButtons();
+    })();
+  </script>
+</body>
+</html>
