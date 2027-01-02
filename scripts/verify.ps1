@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string[]]$GameFiles = @(),
   [string]$V3File = "",
   [string]$V4File = ""
@@ -138,3 +138,4 @@ if ($script:Failed) {
 }
 Write-Host "`nAll checks completed successfully." -ForegroundColor Green
 exit 0
+

@@ -191,6 +191,19 @@
     .stage-pill-v0-no {
       background: rgba(244, 63, 94, 0.16); border-color: rgba(244, 63, 94, 0.5); color: #fecdd3;
     }
+    .example-chips {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      margin-top: 10px; min-width: 0; max-width: 100%;
+    }
+    .example-chip {
+      font-size: 12px; padding: 5px 11px; border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.1);
+      color: #bae6fd; font-family: inherit; cursor: pointer;
+      max-width: 100%; text-align: left; white-space: normal;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .example-chip:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
+    .example-chip:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
     .preview-note {
       font-size: 12px; color: var(--muted); margin-top: 10px; text-align: center;
     }
@@ -235,11 +248,19 @@
             class="idea-input"
             type="text"
             maxlength="300"
-            placeholder="Describe a 2D browser game (e.g. 'Neon Pong 2P duel to 7 points')"
+            placeholder="Name a game, or describe your own: goal, actions, how it ends"
             aria-label="Game idea"
             required
           />
           <button id="submit-btn" class="btn btn-primary" type="submit">Check &amp; Build</button>
+        </div>
+        <div class="example-chips">
+          <button
+            id="example-chip-btn"
+            class="example-chip"
+            type="button"
+            data-idea="Magnet Ring: rotate a magnet around a circle to catch falling gold shards and dodge red spikes; 3 misses ends the game"
+          >Try example: Magnet Ring (catch gold, dodge red spikes, 3 misses)</button>
         </div>
         <div class="idea-meta">
           <span id="char-count">0 / 300</span>
@@ -305,6 +326,7 @@
       const state = {
         busy: false,
         userApiKey: "",
+        idea: "",
         gateVerdict: null,
         spec: null,
         slug: "game",
@@ -319,6 +341,7 @@
       const el = {
         form: document.getElementById("idea-form"),
         input: document.getElementById("idea-input"),
+        exampleChip: document.getElementById("example-chip-btn"),
         byoKey: document.getElementById("byo-key-input"),
         submit: document.getElementById("submit-btn"),
         charCount: document.getElementById("char-count"),
@@ -493,6 +516,7 @@
         if (idx > 0 && !previousHtml) return;
 
         const payload = { stage: stage, spec: state.spec };
+        if (stage === "v1" && state.idea) payload.idea = state.idea;
         if (previousHtml) payload.previousHtml = previousHtml;
 
         state.lastRequest = { type: "stage", stage: stage };
@@ -543,6 +567,7 @@
           }
 
           state.gateVerdict = "YES";
+          state.idea = idea;
           state.spec = gate.spec;
           state.slug = (gate.spec && gate.spec.slug) ? gate.spec.slug : "game";
           state.builds = { v1: null, v2: null, v3: null, v4: null };
@@ -565,6 +590,14 @@
 
       el.byoKey.addEventListener("input", function () {
         state.userApiKey = el.byoKey.value.trim();
+      });
+
+      el.exampleChip.addEventListener("click", function () {
+        if (state.busy) return;
+        const example = el.exampleChip.getAttribute("data-idea") || "";
+        el.input.value = example.slice(0, 300);
+        el.charCount.textContent = el.input.value.length + " / 300";
+        el.input.focus();
       });
 
       el.input.addEventListener("input", function () {
