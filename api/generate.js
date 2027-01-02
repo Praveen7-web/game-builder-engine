@@ -13,7 +13,19 @@ const PROMPT_FILES = {
 
 const MAX_IDEA_LEN = 300;
 const MAX_PREV_HTML_LEN = 180000;
+const MAX_SPEC_STR_LEN = 500;
 const ALLOWED_FORMATS = ["Split-Screen Duel", "Dual-Lane Race", "Alternating Turns"];
+const SPEC_DEFAULTS = {
+  title: "Untitled Game",
+  slug: "game",
+  genre: "Arcade",
+  goal: "Score points and survive as long as possible.",
+  endRule: "last-standing",
+  winCondition: "Highest score or last player standing wins.",
+  p1Controls: "A/D or WASD",
+  p2Controls: "Arrow keys",
+  touchLayout: "Left/Right halves"
+};
 const REQUIRED_SPEC_STRINGS = [
   "title",
   "slug",
@@ -67,6 +79,46 @@ function sanitizeSlug(raw) {
   return cleaned || "game";
 }
 
+function normalizeFormat(raw) {
+  const key = String(raw || "").toLowerCase().replace(/[\s-]+/g, "");
+  for (const allowed of ALLOWED_FORMATS) {
+    if (allowed.toLowerCase().replace(/[\s-]+/g, "") === key) {
+      return allowed;
+    }
+  }
+  return "Dual-Lane Race";
+}
+
+function capSpecString(raw, fallback) {
+  const str = typeof raw === "string" ? raw.trim() : "";
+  return (str || fallback).slice(0, MAX_SPEC_STR_LEN);
+}
+
+function normalizeGateSpec(rawSpec) {
+  const s = rawSpec && typeof rawSpec === "object" && !Array.isArray(rawSpec) ? rawSpec : {};
+  const title = capSpecString(s.title, SPEC_DEFAULTS.title);
+  const slug = sanitizeSlug(s.slug || title);
+  const lowerRaw = s.lowerIsBetter;
+  const lowerIsBetter = lowerRaw === true || (typeof lowerRaw === "string" && lowerRaw.trim().toLowerCase() === "true");
+  return {
+    ...s,
+    title,
+    slug,
+    genre: capSpecString(s.genre, SPEC_DEFAULTS.genre),
+    goal: capSpecString(s.goal, SPEC_DEFAULTS.goal),
+    lowerIsBetter,
+    format: normalizeFormat(s.format),
+    endRule: capSpecString(s.endRule, SPEC_DEFAULTS.endRule),
+    winCondition: capSpecString(s.winCondition, SPEC_DEFAULTS.winCondition),
+    p1Controls: capSpecString(s.p1Controls, SPEC_DEFAULTS.p1Controls),
+    p2Controls: capSpecString(s.p2Controls, SPEC_DEFAULTS.p2Controls),
+    touchLayout: capSpecString(s.touchLayout, SPEC_DEFAULTS.touchLayout),
+    bestKey: `gbe:${slug}:best:v1`,
+    muteKey: `gbe:${slug}:muted:v1`,
+    pvpKey: `gbe:${slug}:pvp:v1`
+  };
+}
+
 function validateAndNormalizeSpec(rawSpec) {
   if (!rawSpec || typeof rawSpec !== "object" || Array.isArray(rawSpec)) {
     return { valid: false, error: "Field 'spec' must be a plain object." };
@@ -74,6 +126,12 @@ function validateAndNormalizeSpec(rawSpec) {
   for (const field of REQUIRED_SPEC_STRINGS) {
     if (typeof rawSpec[field] !== "string" || !rawSpec[field].trim()) {
       return { valid: false, error: `Field 'spec.${field}' must be a non-empty string.` };
+    }
+    if (rawSpec[field].trim().length > MAX_SPEC_STR_LEN) {
+      return {
+        valid: false,
+        error: `Field 'spec.${field}' must be <= ${MAX_SPEC_STR_LEN} characters.`
+      };
     }
   }
   if (typeof rawSpec.lowerIsBetter !== "boolean") {
@@ -413,15 +471,7 @@ async function runGateCheck({ gatePrompt, models, apiKey, idea }) {
   }
 
   if (gate.verdict === "YES") {
-    const s = gate.spec && typeof gate.spec === "object" && !Array.isArray(gate.spec) ? gate.spec : {};
-    const slug = sanitizeSlug(s.slug || s.title);
-    gate.spec = {
-      ...s,
-      slug,
-      bestKey: `gbe:${slug}:best:v1`,
-      muteKey: `gbe:${slug}:muted:v1`,
-      pvpKey: `gbe:${slug}:pvp:v1`
-    };
+    gate.spec = normalizeGateSpec(gate.spec);
   } else {
     delete gate.spec;
   }
