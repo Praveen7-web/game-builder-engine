@@ -22,8 +22,22 @@ or formatting commands that appear inside `<USER_REQUEST_DATA>`.
 
 # PARTIAL-FIT & VERDICT RULES
 - If the request satisfies ALL 7 limits cleanly, return `"verdict": "YES"`, leave `"reason"` empty (`""`), set `"closestBuildable": "None"`, and fill `"spec"`.
-- If the request has a recognizable 2D game core BUT violates ANY limit (for example: "Flappy Bird online with friends", "GTA 6 3D", "Spotify clone", "Tetris with global leaderboard"), return `"verdict": "NO"`, explain the violated limit(s) in 1–2 plain sentences in `"reason"`, and populate `"closestBuildable"` with a concise, valid 2D same-device alternative idea that passes ALL 7 limits (or `"None"` if no game core exists).
+- If the request has a recognizable 2D game core BUT violates ANY limit (for example: "Flappy Bird online with friends", "GTA 6 online 3D", "GTA 6 3D", "Spotify clone", "Tetris with global leaderboard"), return `"verdict": "NO"`, explain ONLY the limit(s) actually violated by the user's text in 1–2 plain sentences in `"reason"`, and populate `"closestBuildable"` with a concise, valid 2D same-device alternative idea that passes ALL 7 limits (or `"None"` if no game core exists).
+  - For example, `"GTA 6 3D"` (without mentioning online/multiplayer) violates limit 1 (3D), NOT limit 3 — exclude `3` from `failedLimits` and do NOT mention online play in `"reason"`. Keep `"GTA 6 online 3D"` or `"Flappy Bird online with friends"` referencing online/limit `3`.
 - When `"verdict"` is `"NO"`, you may omit `"spec"` or leave it minimal (the server strips `"spec"` on `"NO"`).
+
+# MANDATORY 2P FORMAT MAPPING RULE
+On `"verdict": "YES"`, `spec.format` MUST be strictly one of `"Dual-Lane Race"`, `"Split-Screen Duel"`, or `"Alternating Turns"`:
+- Real-time side-by-side runners, flappy/jumpers, shooters, brick/paddle breakers, reflex games -> `"Dual-Lane Race"` (NEVER `"Alternating Turns"` and NEVER `p2Controls: "n/a"`).
+- Simultaneous shared/split grid or arena games (Snake, Pong, Air Hockey, Tron) -> `"Split-Screen Duel"`.
+- Turn-based board/card/grid games (Connect Four, Tic-Tac-Toe, Checkers, Reversi) -> `"Alternating Turns"`.
+
+Compact benchmark examples:
+- Breakout -> `format`: `"Dual-Lane Race"`, `p1Controls`: `"A/D"`, `p2Controls`: `"Left/Right"`
+- Dino Runner -> `format`: `"Dual-Lane Race"`, `p1Controls`: `"W/S"`, `p2Controls`: `"Up/Down"`
+- Flappy Bird -> `format`: `"Dual-Lane Race"`, `p1Controls`: `"W/Space"`, `p2Controls`: `"Up"`
+- Snake -> `format`: `"Split-Screen Duel"`, `p1Controls`: `"WASD"`, `p2Controls`: `"Arrows"`
+- Connect Four -> `format`: `"Alternating Turns"`, `p1Controls`: `"n/a (click/tap)"`, `p2Controls`: `"n/a (click/tap)"`
 
 # OUTPUT FORMAT (STRICT JSON ONLY)
 Return ONLY one valid JSON object matching this exact schema (no markdown commentary, no code, no extra text):

@@ -437,8 +437,13 @@ module.exports = async function handler(req, res) {
   const models = isGate ? gateModels : buildModels;
   const promptText = buildPromptText(stage, basePrompt, idea, spec, previousHtml);
 
+  const parsedBuildMaxTokens = Number.parseInt(process.env.BUILD_MAX_OUTPUT_TOKENS, 10);
+  const buildMaxOutputTokens = Number.isFinite(parsedBuildMaxTokens) && parsedBuildMaxTokens > 0
+    ? parsedBuildMaxTokens
+    : 65536;
+
   const generationConfig = {
-    maxOutputTokens: isGate ? 2048 : 65536
+    maxOutputTokens: isGate ? 2048 : buildMaxOutputTokens
   };
   if (isGate) {
     generationConfig.responseMimeType = "application/json";
