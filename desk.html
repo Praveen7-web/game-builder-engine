@@ -204,6 +204,75 @@
     }
     .example-chip:hover { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); }
     .example-chip:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+    .studio-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 14px; margin-bottom: 16px;
+      min-width: 0; max-width: 100%;
+    }
+    .studio-header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap; margin-bottom: 8px; min-width: 0;
+    }
+    .studio-title {
+      font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .studio-legend {
+      font-size: 11px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px;
+    }
+    .studio-canvas {
+      width: 100%; max-width: 680px; height: auto; display: block; margin: 0 auto;
+      border-radius: 10px; border: 1px solid var(--border); background: #090d16;
+      image-rendering: pixelated; image-rendering: crisp-edges;
+    }
+    .studio-panel--strip {
+      padding: 8px 12px; margin-bottom: 12px;
+    }
+    .studio-panel--strip .studio-canvas {
+      max-height: 120px; width: auto; max-width: 100%;
+    }
+    .studio-fallback {
+      font-size: 13px; color: var(--muted); padding: 10px; text-align: center;
+      background: var(--surface-alt); border-radius: 8px; border: 1px solid var(--border);
+    }
+    .replay-panel {
+      margin-bottom: 12px; border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px; background: #070b16; padding: 10px 12px;
+      min-width: 0; max-width: 100%;
+    }
+    .replay-header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 8px; flex-wrap: wrap; margin-bottom: 6px;
+    }
+    .replay-label {
+      font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: 0.04em;
+    }
+    .replay-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px; line-height: 1.4; color: #cbd5e1;
+      max-height: 140px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+      margin: 0;
+    }
+    .log-panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 14px; margin-bottom: 16px;
+      min-width: 0; max-width: 100%;
+    }
+    .log-title {
+      font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 8px;
+    }
+    .log-list {
+      list-style: none; max-height: 150px; overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px;
+    }
+    .log-list li {
+      overflow-wrap: anywhere; line-height: 1.35;
+    }
+    .log-list li.log-error { color: #fda4af; }
+    .log-list li.log-ok { color: #86efac; }
+    .log-list li.log-info { color: #bae6fd; }
     .preview-note {
       font-size: 12px; color: var(--muted); margin-top: 10px; text-align: center;
     }
@@ -276,6 +345,29 @@
       <button id="retry-btn" class="btn btn-danger" type="button">Retry</button>
     </div>
 
+    <section id="studio-panel" class="studio-panel" aria-label="Pixel-art game studio">
+      <div class="studio-header">
+        <span class="studio-title">Studio Floor</span>
+        <div class="studio-legend">
+          <span>V0 Gatekeeper</span>
+          <span>V1 Programmer</span>
+          <span>V2 Artist</span>
+          <span>V3 Sound</span>
+          <span>V4 Testers (2)</span>
+        </div>
+      </div>
+      <canvas id="studio-canvas" class="studio-canvas" width="480" height="240" aria-hidden="true"></canvas>
+      <div id="studio-fallback" class="studio-fallback hidden">Studio status: idle</div>
+    </section>
+
+    <section id="replay-panel" class="replay-panel hidden" aria-live="polite">
+      <div class="replay-header">
+        <span class="replay-label">Replay of generated code</span>
+        <button id="replay-skip-btn" class="btn" type="button">Skip</button>
+      </div>
+      <pre id="replay-code" class="replay-code"></pre>
+    </section>
+
     <section id="refusal-card" class="refusal-card hidden" aria-live="polite">
       <div class="refusal-badge">VERDICT: NO</div>
       <p id="refusal-reason"></p>
@@ -319,12 +411,19 @@
 
       <p class="preview-note">High scores reset inside the sealed preview and save normally in the downloaded HTML file.</p>
     </section>
+
+    <section id="log-panel" class="log-panel" aria-label="Build log">
+      <div class="log-title">Build Log</div>
+      <ul id="build-log-list" class="log-list"></ul>
+    </section>
   </div>
 
   <script>
     (function () {
       const STAGES = ["v1", "v2", "v3", "v4"];
       const MAX_PREV_HTML_LEN = 180000;
+      const MAX_REPLAY_CHARS = 24000;
+      const MAX_REPLAY_MS = 5000;
 
       const state = {
         busy: false,
@@ -366,6 +465,13 @@
         refusalClosest: document.getElementById("refusal-closest"),
         tryClosestBtn: document.getElementById("try-closest-btn"),
         workspace: document.getElementById("workspace-panel"),
+        studioPanel: document.getElementById("studio-panel"),
+        studioCanvas: document.getElementById("studio-canvas"),
+        studioFallback: document.getElementById("studio-fallback"),
+        replayPanel: document.getElementById("replay-panel"),
+        replayCode: document.getElementById("replay-code"),
+        replaySkipBtn: document.getElementById("replay-skip-btn"),
+        logList: document.getElementById("build-log-list"),
         chips: document.getElementById("spec-chips"),
         warningsBar: document.getElementById("warnings-bar"),
         iframe: document.getElementById("preview-frame"),
@@ -384,6 +490,305 @@
         }
       };
 
+      const reducedMotionQuery = (typeof window.matchMedia === "function")
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : { matches: false };
+
+      function prefersReducedMotion() {
+        return Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+      }
+
+      const studio = {
+        ctx: null,
+        mode: "idle", // idle | working | no | error
+        activeStage: null,
+        bubble: "",
+        rafId: null,
+        frame: 0,
+        lastTick: 0
+      };
+
+      const STATIONS = [
+        { id: "v0", label: "V0", role: "Gate", x: 96, y: 120, color: "#38bdf8", accent: "#facc15", workers: 1 },
+        { id: "v1", label: "V1", role: "Code", x: 176, y: 82, color: "#38bdf8", accent: "#22c55e", workers: 1 },
+        { id: "v2", label: "V2", role: "Art", x: 256, y: 120, color: "#a855f7", accent: "#f472b6", workers: 1 },
+        { id: "v3", label: "V3", role: "Sound", x: 336, y: 82, color: "#22c55e", accent: "#38bdf8", workers: 1 },
+        { id: "v4", label: "V4", role: "Test", x: 392, y: 152, color: "#facc15", accent: "#38bdf8", workers: 2 }
+      ];
+
+      function initStudio() {
+        if (!el.studioCanvas || typeof el.studioCanvas.getContext !== "function") {
+          studio.ctx = null;
+          el.studioCanvas.classList.add("hidden");
+          el.studioFallback.classList.remove("hidden");
+          return;
+        }
+        try {
+          studio.ctx = el.studioCanvas.getContext("2d");
+        } catch (err) {
+          studio.ctx = null;
+        }
+        if (!studio.ctx) {
+          el.studioCanvas.classList.add("hidden");
+          el.studioFallback.classList.remove("hidden");
+          return;
+        }
+        drawStudio();
+      }
+
+      function drawIsoTile(ctx, cx, cy, hw, hh, fill, stroke) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - hh);
+        ctx.lineTo(cx + hw, cy);
+        ctx.lineTo(cx, cy + hh);
+        ctx.lineTo(cx - hw, cy);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      function drawPixelWorker(ctx, x, y, color, bob, working, isSecond) {
+        const py = Math.round(y + bob);
+        // Chair / shadow
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.fillRect(x - 6, y + 6, 12, 4);
+        // Body
+        ctx.fillStyle = isSecond ? "#f59e0b" : color;
+        ctx.fillRect(x - 4, py - 8, 8, 10);
+        // Head
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(x - 3, py - 15, 6, 6);
+        // Hair/visor pixel
+        ctx.fillStyle = isSecond ? "#1e293b" : "#0f172a";
+        ctx.fillRect(x - 3, py - 15, 6, 2);
+        // Hands (subtle typing motion only when working)
+        const handOffset = working ? (studio.frame % 8 < 4 ? -1 : 1) : 0;
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(x - 6, py - 4 + handOffset, 2, 2);
+        ctx.fillRect(x + 4, py - 4 - handOffset, 2, 2);
+      }
+
+      function drawBubble(ctx, x, y, text, isError) {
+        if (!text) return;
+        ctx.font = "bold 9px ui-monospace, Menlo, Consolas, monospace";
+        const padX = 5;
+        const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
+        const h = 16;
+        const bx = Math.max(4, Math.min(476 - w, Math.round(x - w / 2)));
+        const by = Math.max(4, Math.round(y - 36));
+        ctx.fillStyle = isError ? "#4c0519" : "#0f172a";
+        ctx.fillRect(bx, by, w, h);
+        ctx.strokeStyle = isError ? "#f43f5e" : "#38bdf8";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
+        ctx.fillStyle = isError ? "#fecdd3" : "#f1f5f9";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, bx + padX, by + h / 2 + 0.5);
+      }
+
+      function drawStudio() {
+        const ctx = studio.ctx;
+        if (!ctx) return;
+        ctx.imageSmoothingEnabled = false;
+        // Background
+        ctx.fillStyle = "#090d16";
+        ctx.fillRect(0, 0, 480, 240);
+
+        // Isometric floor grid
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 10; c++) {
+            const tx = 130 + (c - r) * 24;
+            const ty = 78 + (c + r) * 12;
+            const fill = (r + c) % 2 === 0 ? "#111827" : "#151e30";
+            drawIsoTile(ctx, tx, ty, 24, 12, fill, "#1f2a40");
+          }
+        }
+
+        // Draw each station
+        for (let i = 0; i < STATIONS.length; i++) {
+          const st = STATIONS[i];
+          const isActive = studio.activeStage === st.id;
+          const isWorking = isActive && studio.mode === "working";
+          const isErrOrNo = isActive && (studio.mode === "no" || studio.mode === "error");
+
+          // Highlight pad under active station
+          if (isActive) {
+            const padColor = isErrOrNo
+              ? "rgba(244,63,94,0.28)"
+              : isWorking
+                ? "rgba(56,189,248,0.24)"
+                : "rgba(34,197,94,0.18)";
+            const padStroke = isErrOrNo ? "#f43f5e" : st.color;
+            drawIsoTile(ctx, st.x, st.y + 8, 28, 14, padColor, padStroke);
+          }
+
+          // Isometric desk
+          drawIsoTile(ctx, st.x, st.y - 2, 18, 9, "#1e293b", "#334155");
+          ctx.fillStyle = "#0f172a";
+          ctx.fillRect(st.x - 16, st.y + 4, 32, 6);
+
+          // Desk screen / prop
+          const blink = isWorking && (studio.frame % 16 < 8);
+          ctx.fillStyle = isErrOrNo ? "#f43f5e" : (blink ? st.accent : st.color);
+          ctx.fillRect(st.x - 8, st.y - 12, 16, 9);
+          ctx.fillStyle = "#0b0f17";
+          ctx.fillRect(st.x - 6, st.y - 10, 12, 5);
+          if (isWorking) {
+            ctx.fillStyle = st.accent;
+            ctx.fillRect(st.x - 5, st.y - 9, (studio.frame % 10) + 1, 2);
+          }
+
+          // Workers
+          const bob = (isWorking && !prefersReducedMotion())
+            ? ((studio.frame % 12 < 6) ? -2 : 0)
+            : 0;
+          if (st.workers === 2) {
+            drawPixelWorker(ctx, st.x - 10, st.y + 10, st.color, bob, isWorking, false);
+            drawPixelWorker(ctx, st.x + 10, st.y + 10, st.color, -bob, isWorking, true);
+          } else {
+            drawPixelWorker(ctx, st.x, st.y + 10, st.color, bob, isWorking, false);
+          }
+
+          // Station label
+          ctx.font = "bold 9px ui-monospace, Menlo, Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillStyle = isActive ? "#f1f5f9" : "#94a3b8";
+          ctx.fillText(st.label + " " + st.role, st.x, st.y + 20);
+        }
+
+        // Single bubble only when working / no / error
+        if (studio.mode !== "idle" && studio.bubble && studio.activeStage) {
+          const st = STATIONS.find(function (s) { return s.id === studio.activeStage; });
+          if (st) {
+            drawBubble(ctx, st.x, st.y, studio.bubble, studio.mode === "no" || studio.mode === "error");
+          }
+        }
+      }
+
+      function stopStudioLoop() {
+        if (studio.rafId !== null) {
+          cancelAnimationFrame(studio.rafId);
+          studio.rafId = null;
+        }
+      }
+
+      function studioTick(ts) {
+        if (studio.mode !== "working" || document.hidden || prefersReducedMotion()) {
+          stopStudioLoop();
+          return;
+        }
+        if (ts - studio.lastTick >= 110) {
+          studio.frame += 1;
+          studio.lastTick = ts;
+          drawStudio();
+        }
+        studio.rafId = requestAnimationFrame(studioTick);
+      }
+
+      function updateStudioVisibility() {
+        const hasGame = Boolean(state.activeStage && state.builds[state.activeStage]);
+        if (studio.mode === "working" && hasGame) {
+          el.studioPanel.classList.remove("hidden");
+          el.studioPanel.classList.add("studio-panel--strip");
+        } else if (hasGame && studio.mode === "idle") {
+          el.studioPanel.classList.add("hidden");
+          el.studioPanel.classList.remove("studio-panel--strip");
+        } else {
+          el.studioPanel.classList.remove("hidden");
+          el.studioPanel.classList.remove("studio-panel--strip");
+        }
+      }
+
+      function setStudioState(mode, stage, bubble) {
+        studio.mode = mode;
+        studio.activeStage = stage || null;
+        studio.bubble = bubble || "";
+        el.studioFallback.textContent = "Studio status: " + (bubble || mode);
+        stopStudioLoop();
+        updateStudioVisibility();
+        drawStudio();
+        if (mode === "working" && !prefersReducedMotion() && !document.hidden) {
+          studio.lastTick = 0;
+          studio.rafId = requestAnimationFrame(studioTick);
+        }
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          stopStudioLoop();
+        } else if (studio.mode === "working" && !prefersReducedMotion()) {
+          studio.rafId = requestAnimationFrame(studioTick);
+        }
+      });
+
+      // --- Build Log (real events only, textContent) ---
+      function logEvent(message, level) {
+        if (!el.logList) return;
+        const now = new Date();
+        const ts = now.toTimeString().slice(0, 8);
+        const li = document.createElement("li");
+        if (level === "error") li.className = "log-error";
+        else if (level === "ok") li.className = "log-ok";
+        else if (level === "info") li.className = "log-info";
+        li.textContent = "[" + ts + "] " + message;
+        el.logList.appendChild(li);
+        el.logList.scrollTop = el.logList.scrollHeight;
+      }
+
+      // --- Code Replay (max 5s, non-blocking, textContent) ---
+      const replay = {
+        timer: null,
+        text: "",
+        pos: 0,
+        startMs: 0
+      };
+
+      function stopReplay(reason) {
+        if (replay.timer) {
+          clearInterval(replay.timer);
+          replay.timer = null;
+        }
+        el.replayPanel.classList.add("hidden");
+        el.replayCode.textContent = "";
+        if (reason) {
+          logEvent(reason, "info");
+        }
+      }
+
+      function startReplay(html) {
+        stopReplay();
+        if (!html) return;
+        const snippet = html.length > MAX_REPLAY_CHARS
+          ? html.slice(0, MAX_REPLAY_CHARS) + "\n/* ...display truncated for smooth replay... */"
+          : html;
+        el.replayPanel.classList.remove("hidden");
+        if (prefersReducedMotion()) {
+          el.replayCode.textContent = snippet.slice(0, 1200);
+          return;
+        }
+        replay.text = snippet;
+        replay.pos = 0;
+        replay.startMs = Date.now();
+        el.replayCode.textContent = "";
+        const tickMs = 50;
+        const chunk = Math.max(200, Math.ceil(snippet.length / (MAX_REPLAY_MS / tickMs)));
+        replay.timer = setInterval(function () {
+          const elapsed = Date.now() - replay.startMs;
+          replay.pos = Math.min(replay.text.length, replay.pos + chunk);
+          el.replayCode.textContent = replay.text.slice(0, replay.pos);
+          if (replay.pos >= replay.text.length || elapsed >= MAX_REPLAY_MS) {
+            stopReplay();
+          }
+        }, tickMs);
+      }
+
       function startProgress(label) {
         stopProgress();
         state.progressLabel = label;
@@ -399,6 +804,8 @@
         state.runId += 1;
         state.stopRequested = true;
         stopProgress();
+        stopReplay();
+        stopStudioLoop();
         if (state.abortController) {
           const ctrl = state.abortController;
           state.abortController = null;
@@ -568,11 +975,12 @@
 
         if (previousHtml && previousHtml.length > MAX_PREV_HTML_LEN) {
           const prevLabel = STAGES[idx - 1].toUpperCase();
-          showError(
-            prevLabel + " HTML is " + previousHtml.length.toLocaleString() +
+          const msg = prevLabel + " HTML is " + previousHtml.length.toLocaleString() +
             " characters, which exceeds the 180,000-character limit for upgrading to " +
-            stage.toUpperCase() + ". Earlier stages are kept and can be downloaded."
-          );
+            stage.toUpperCase() + ". Earlier stages are kept and can be downloaded.";
+          showError(msg);
+          logEvent(stage.toUpperCase() + " blocked: previous HTML over 180,000 chars", "error");
+          setStudioState("error", stage, "Too large");
           setBusy(false, "Stopped before " + stage.toUpperCase() + " — HTML exceeds 180,000 characters.");
           return false;
         }
@@ -588,6 +996,15 @@
           stage: stage
         };
         hideError();
+        stopReplay();
+        const bubbleMap = {
+          v1: "Coding V1...",
+          v2: "Painting V2...",
+          v3: "Synth V3...",
+          v4: "Testing 2P..."
+        };
+        setStudioState("working", stage, bubbleMap[stage] || "Working...");
+        logEvent(stage.toUpperCase() + " request sent", "info");
         if (opts.progressLabel) {
           setBusy(true);
           startProgress(opts.progressLabel);
@@ -606,10 +1023,18 @@
           }
           state.builds[stage] = data.html;
           state.warnings[stage] = Array.isArray(data.warnings) ? data.warnings : [];
+          const kb = Math.max(1, Math.round(data.html.length / 1024));
+          const warnCount = state.warnings[stage].length;
+          logEvent(
+            stage.toUpperCase() + " received, " + kb + " KB, " + warnCount + (warnCount === 1 ? " warning" : " warnings"),
+            "ok"
+          );
           el.workspace.classList.remove("hidden");
           showStagePreview(stage);
+          startReplay(data.html);
           stopProgress();
           if (!opts.fullBuild) {
+            setStudioState("idle", null, "");
             setBusy(false, stage.toUpperCase() + " ready (" + (data.model || "model") + ")");
           }
           return true;
@@ -617,12 +1042,15 @@
           if (myRunId !== state.runId) return false;
           stopProgress();
           if (err && err.name === "AbortError" && state.stopRequested) {
+            setStudioState("idle", null, "");
             setBusy(false, "Stopped at " + stage.toUpperCase() + " — completed stages kept.");
             return false;
           }
           const msg = (err && err.name === "AbortError")
             ? "Request timed out or was cancelled."
             : ((err && err.message) ? err.message : "Unexpected error.");
+          logEvent(stage.toUpperCase() + " error: " + msg, "error");
+          setStudioState("error", stage, "Error!");
           showError(msg);
           setBusy(false, "Error building " + stage.toUpperCase() + " — previous stage kept intact.");
           return false;
@@ -667,11 +1095,14 @@
                 " characters, which exceeds the 180,000-character limit for upgrading to " +
                 nextStage + ". Earlier stages are kept and can be downloaded."
               );
+              logEvent(nextStage + " blocked: previous HTML over 180,000 chars", "error");
+              setStudioState("error", stage, "Too large");
               setBusy(false, "Stopped before " + nextStage + " — HTML exceeds 180,000 characters.");
               return;
             }
           }
           if (myRunId === state.runId) {
+            setStudioState("idle", null, "");
             setBusy(false, "Full build complete (V1 to V4 ready).");
           }
         } finally {
@@ -693,7 +1124,10 @@
         state.lastRequest = { type: fullBuild ? "full-v0" : "v0", idea: idea };
         state.stopRequested = false;
         hideError();
+        stopReplay();
         el.refusalCard.classList.add("hidden");
+        setStudioState("working", "v0", "Checking...");
+        logEvent("Gate checking", "info");
 
         if (fullBuild) {
           state.fullBuildActive = true;
@@ -721,6 +1155,8 @@
             state.gateVerdict = "NO";
             state.fullBuildActive = false;
             el.stopBtn.classList.add("hidden");
+            logEvent("Gate said NO" + (gate.reason ? ": " + gate.reason : ""), "error");
+            setStudioState("no", "v0", "NO");
             el.refusalReason.textContent = gate.reason || "This idea exceeds the engine limits.";
             const closest = gate.closestBuildable && gate.closestBuildable !== "None"
               ? gate.closestBuildable
@@ -734,6 +1170,7 @@
           }
 
           state.gateVerdict = "YES";
+          logEvent("Gate said YES", "ok");
           state.idea = idea;
           state.spec = gate.spec;
           state.slug = (gate.spec && gate.spec.slug) ? gate.spec.slug : "game";
@@ -772,6 +1209,8 @@
           const msg = (err && err.name === "AbortError")
             ? "Request timed out or was cancelled."
             : ((err && err.message) ? err.message : "Unexpected error.");
+          logEvent("Gate error: " + msg, "error");
+          setStudioState("error", "v0", "Error!");
           showError(msg);
           setBusy(false, "V0 check failed.");
         } finally {
@@ -830,7 +1269,13 @@
         cancelActiveRun();
         state.fullBuildActive = false;
         el.stopBtn.classList.add("hidden");
+        logEvent("Stopped by user", "info");
+        setStudioState("idle", null, "");
         setBusy(false, stoppedStatus);
+      });
+
+      el.replaySkipBtn.addEventListener("click", function () {
+        stopReplay("Replay skipped");
       });
 
       el.tryClosestBtn.addEventListener("click", function () {
@@ -912,6 +1357,7 @@
       });
 
       updateStageButtons();
+      initStudio();
     })();
   </script>
 </body>
