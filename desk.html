@@ -253,6 +253,8 @@
             required
           />
           <button id="submit-btn" class="btn btn-primary" type="submit">Check &amp; Build</button>
+          <button id="build-full-btn" class="btn btn-upgrade" type="button">Build Full Game (V1 to V4)</button>
+          <button id="stop-btn" class="btn btn-danger hidden" type="button">Stop</button>
         </div>
         <div class="example-chips">
           <button
@@ -322,9 +324,17 @@
   <script>
     (function () {
       const STAGES = ["v1", "v2", "v3", "v4"];
+      const MAX_PREV_HTML_LEN = 180000;
 
       const state = {
         busy: false,
+        fullBuildActive: false,
+        stopRequested: false,
+        runId: 0,
+        abortController: null,
+        progressTimer: null,
+        progressStartMs: 0,
+        progressLabel: "",
         userApiKey: "",
         idea: "",
         gateVerdict: null,
@@ -344,6 +354,8 @@
         exampleChip: document.getElementById("example-chip-btn"),
         byoKey: document.getElementById("byo-key-input"),
         submit: document.getElementById("submit-btn"),
+        buildFullBtn: document.getElementById("build-full-btn"),
+        stopBtn: document.getElementById("stop-btn"),
         charCount: document.getElementById("char-count"),
         status: document.getElementById("status-line"),
         errorBanner: document.getElementById("error-banner"),
@@ -372,11 +384,45 @@
         }
       };
 
+      function startProgress(label) {
+        stopProgress();
+        state.progressLabel = label;
+        state.progressStartMs = Date.now();
+        el.status.textContent = label + " · 0s";
+        state.progressTimer = setInterval(function () {
+          const secs = Math.floor((Date.now() - state.progressStartMs) / 1000);
+          el.status.textContent = state.progressLabel + " · " + secs + "s";
+        }, 1000);
+      }
+
+      function cancelActiveRun() {
+        state.runId += 1;
+        state.stopRequested = true;
+        stopProgress();
+        if (state.abortController) {
+          const ctrl = state.abortController;
+          state.abortController = null;
+          ctrl.abort();
+        }
+      }
+
+      function stopProgress() {
+        if (state.progressTimer) {
+          clearInterval(state.progressTimer);
+          state.progressTimer = null;
+        }
+      }
+
       function setBusy(busy, message) {
         state.busy = busy;
         el.submit.disabled = busy;
+        el.buildFullBtn.disabled = busy;
         el.tryClosestBtn.disabled = busy;
         el.retryBtn.disabled = busy;
+        el.exampleChip.disabled = busy;
+        if (!busy && !state.fullBuildActive) {
+          el.stopBtn.classList.add("hidden");
+        }
         if (message) el.status.textContent = message;
         updateStageButtons();
       }
@@ -481,16 +527,18 @@
         el.downloadBtn.disabled = state.busy || !hasActive;
       }
 
-      async function callApi(payload) {
+      async function callApi(payload, signal) {
         const body = Object.assign({}, payload);
         if (state.userApiKey) {
           body.apiKey = state.userApiKey;
         }
-        const res = await fetch("/api/generate", {
+        const fetchOpts = {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body)
-        });
+        };
+        if (signal) fetchOpts.signal = signal;
+        const res = await fetch("/api/generate", fetchOpts);
         let data = null;
         try {
           data = await res.json();
@@ -509,22 +557,50 @@
         return data;
       }
 
-      async function runStage(stage) {
-        if (!state.spec) return;
+      async function runStage(stage, options) {
+        if (!state.spec) return false;
+        const opts = options || {};
+        if (state.busy && !opts.internal) return false;
+
         const idx = STAGES.indexOf(stage);
         const previousHtml = idx > 0 ? state.builds[STAGES[idx - 1]] : undefined;
-        if (idx > 0 && !previousHtml) return;
+        if (idx > 0 && !previousHtml) return false;
+
+        if (previousHtml && previousHtml.length > MAX_PREV_HTML_LEN) {
+          const prevLabel = STAGES[idx - 1].toUpperCase();
+          showError(
+            prevLabel + " HTML is " + previousHtml.length.toLocaleString() +
+            " characters, which exceeds the 180,000-character limit for upgrading to " +
+            stage.toUpperCase() + ". Earlier stages are kept and can be downloaded."
+          );
+          setBusy(false, "Stopped before " + stage.toUpperCase() + " — HTML exceeds 180,000 characters.");
+          return false;
+        }
 
         const payload = { stage: stage, spec: state.spec };
         if (stage === "v1" && state.idea) payload.idea = state.idea;
         if (previousHtml) payload.previousHtml = previousHtml;
 
-        state.lastRequest = { type: "stage", stage: stage };
+        const myRunId = opts.runId || (++state.runId);
+        state.stopRequested = false;
+        state.lastRequest = {
+          type: opts.fullBuild ? "full-stage" : "stage",
+          stage: stage
+        };
         hideError();
-        setBusy(true, "Building " + stage.toUpperCase() + "… please wait");
+        if (opts.progressLabel) {
+          setBusy(true);
+          startProgress(opts.progressLabel);
+        } else {
+          setBusy(true, "Building " + stage.toUpperCase() + "… please wait");
+        }
+
+        const controller = new AbortController();
+        state.abortController = controller;
 
         try {
-          const data = await callApi(payload);
+          const data = await callApi(payload, controller.signal);
+          if (myRunId !== state.runId || state.stopRequested) return false;
           if (!data || typeof data.html !== "string") {
             throw new Error("Server returned an invalid HTML response.");
           }
@@ -532,21 +608,110 @@
           state.warnings[stage] = Array.isArray(data.warnings) ? data.warnings : [];
           el.workspace.classList.remove("hidden");
           showStagePreview(stage);
-          setBusy(false, stage.toUpperCase() + " ready (" + (data.model || "model") + ")");
+          stopProgress();
+          if (!opts.fullBuild) {
+            setBusy(false, stage.toUpperCase() + " ready (" + (data.model || "model") + ")");
+          }
+          return true;
         } catch (err) {
-          showError(err.message);
+          if (myRunId !== state.runId) return false;
+          stopProgress();
+          if (err && err.name === "AbortError" && state.stopRequested) {
+            setBusy(false, "Stopped at " + stage.toUpperCase() + " — completed stages kept.");
+            return false;
+          }
+          const msg = (err && err.name === "AbortError")
+            ? "Request timed out or was cancelled."
+            : ((err && err.message) ? err.message : "Unexpected error.");
+          showError(msg);
           setBusy(false, "Error building " + stage.toUpperCase() + " — previous stage kept intact.");
+          return false;
+        } finally {
+          if (state.abortController === controller) {
+            state.abortController = null;
+          }
         }
       }
 
-      async function runGate(idea) {
-        state.lastRequest = { type: "v0", idea: idea };
-        hideError();
-        el.refusalCard.classList.add("hidden");
-        setBusy(true, "Checking feasibility (V0 Gatekeeper)…");
+      async function runFullBuildFrom(startStage, existingRunId) {
+        const startIdx = Math.max(0, STAGES.indexOf(startStage));
+        const myRunId = existingRunId || (++state.runId);
+        state.fullBuildActive = true;
+        state.stopRequested = false;
+        el.stopBtn.classList.remove("hidden");
+        el.stopBtn.disabled = false;
 
         try {
-          const data = await callApi({ stage: "v0", idea: idea });
+          for (let i = startIdx; i < STAGES.length; i++) {
+            if (myRunId !== state.runId || state.stopRequested) {
+              if (myRunId === state.runId) {
+                const prev = i > 0 ? STAGES[i - 1].toUpperCase() : "start";
+                setBusy(false, "Stopped after " + prev + " — remaining stages cancelled.");
+              }
+              return;
+            }
+            const stage = STAGES[i];
+            const ok = await runStage(stage, {
+              internal: true,
+              runId: myRunId,
+              fullBuild: true,
+              progressLabel: "Building " + stage.toUpperCase() + " (" + (i + 1) + " of " + STAGES.length + ")"
+            });
+            if (!ok || myRunId !== state.runId) {
+              return;
+            }
+            if (i < STAGES.length - 1 && state.builds[stage] && state.builds[stage].length > MAX_PREV_HTML_LEN) {
+              const nextStage = STAGES[i + 1].toUpperCase();
+              showError(
+                stage.toUpperCase() + " HTML is " + state.builds[stage].length.toLocaleString() +
+                " characters, which exceeds the 180,000-character limit for upgrading to " +
+                nextStage + ". Earlier stages are kept and can be downloaded."
+              );
+              setBusy(false, "Stopped before " + nextStage + " — HTML exceeds 180,000 characters.");
+              return;
+            }
+          }
+          if (myRunId === state.runId) {
+            setBusy(false, "Full build complete (V1 to V4 ready).");
+          }
+        } finally {
+          if (myRunId === state.runId) {
+            stopProgress();
+            state.fullBuildActive = false;
+            state.stopRequested = false;
+            el.stopBtn.classList.add("hidden");
+            setBusy(false);
+          }
+        }
+      }
+
+      async function runGate(idea, options) {
+        if (state.busy) return;
+        const opts = options || {};
+        const fullBuild = Boolean(opts.fullBuild);
+        const myRunId = ++state.runId;
+        state.lastRequest = { type: fullBuild ? "full-v0" : "v0", idea: idea };
+        state.stopRequested = false;
+        hideError();
+        el.refusalCard.classList.add("hidden");
+
+        if (fullBuild) {
+          state.fullBuildActive = true;
+          el.stopBtn.classList.remove("hidden");
+          el.stopBtn.disabled = false;
+          setBusy(true);
+          startProgress("Checking feasibility (V0 Gate)");
+        } else {
+          setBusy(true, "Checking feasibility (V0 Gatekeeper)…");
+        }
+
+        const controller = new AbortController();
+        state.abortController = controller;
+
+        try {
+          const data = await callApi({ stage: "v0", idea: idea }, controller.signal);
+          if (myRunId !== state.runId || state.stopRequested) return;
+          stopProgress();
           const gate = data && data.gate;
           if (!gate || (gate.verdict !== "YES" && gate.verdict !== "NO")) {
             throw new Error("Server returned an invalid V0 verdict.");
@@ -554,6 +719,8 @@
 
           if (gate.verdict === "NO") {
             state.gateVerdict = "NO";
+            state.fullBuildActive = false;
+            el.stopBtn.classList.add("hidden");
             el.refusalReason.textContent = gate.reason || "This idea exceeds the engine limits.";
             const closest = gate.closestBuildable && gate.closestBuildable !== "None"
               ? gate.closestBuildable
@@ -579,12 +746,38 @@
           renderChips(state.spec);
           renderWarnings(null);
           el.workspace.classList.remove("hidden");
-          setBusy(false, "V0 passed! Building V1…");
 
-          await runStage("v1");
+          if (fullBuild) {
+            if (myRunId !== state.runId || state.stopRequested) {
+              state.fullBuildActive = false;
+              el.stopBtn.classList.add("hidden");
+              setBusy(false, "Stopped after V0 Gate — build cancelled.");
+              return;
+            }
+            await runFullBuildFrom("v1", myRunId);
+            return;
+          }
+
+          el.status.textContent = "V0 passed! Building V1…";
+          await runStage("v1", { internal: true, runId: myRunId });
         } catch (err) {
-          showError(err.message);
+          if (myRunId !== state.runId) return;
+          stopProgress();
+          state.fullBuildActive = false;
+          el.stopBtn.classList.add("hidden");
+          if (err && err.name === "AbortError" && state.stopRequested) {
+            setBusy(false, "Stopped during V0 Gate check.");
+            return;
+          }
+          const msg = (err && err.name === "AbortError")
+            ? "Request timed out or was cancelled."
+            : ((err && err.message) ? err.message : "Unexpected error.");
+          showError(msg);
           setBusy(false, "V0 check failed.");
+        } finally {
+          if (state.abortController === controller) {
+            state.abortController = null;
+          }
         }
       }
 
@@ -617,6 +810,29 @@
         runGate(idea);
       });
 
+      el.buildFullBtn.addEventListener("click", function () {
+        if (state.busy) return;
+        const idea = el.input.value.trim();
+        if (!idea) {
+          el.input.focus();
+          return;
+        }
+        if (state.builds.v1) {
+          const ok = window.confirm("Replace the current built game and build V1 to V4?");
+          if (!ok) return;
+        }
+        runGate(idea, { fullBuild: true });
+      });
+
+      el.stopBtn.addEventListener("click", function () {
+        if (!state.fullBuildActive) return;
+        const stoppedStatus = "Stopped — remaining stages cancelled.";
+        cancelActiveRun();
+        state.fullBuildActive = false;
+        el.stopBtn.classList.add("hidden");
+        setBusy(false, stoppedStatus);
+      });
+
       el.tryClosestBtn.addEventListener("click", function () {
         if (state.busy || !state.closestIdea) return;
         if (state.builds.v1) {
@@ -632,6 +848,10 @@
         if (state.busy || !state.lastRequest) return;
         if (state.lastRequest.type === "v0") {
           runGate(state.lastRequest.idea);
+        } else if (state.lastRequest.type === "full-v0") {
+          runGate(state.lastRequest.idea, { fullBuild: true });
+        } else if (state.lastRequest.type === "full-stage") {
+          runFullBuildFrom(state.lastRequest.stage);
         } else {
           runStage(state.lastRequest.stage);
         }
