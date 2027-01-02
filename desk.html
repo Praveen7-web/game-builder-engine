@@ -509,11 +509,11 @@
       };
 
       const STATIONS = [
-        { id: "v0", label: "V0", role: "Gate", x: 96, y: 120, color: "#38bdf8", accent: "#facc15", workers: 1 },
-        { id: "v1", label: "V1", role: "Code", x: 176, y: 82, color: "#38bdf8", accent: "#22c55e", workers: 1 },
-        { id: "v2", label: "V2", role: "Art", x: 256, y: 120, color: "#a855f7", accent: "#f472b6", workers: 1 },
-        { id: "v3", label: "V3", role: "Sound", x: 336, y: 82, color: "#22c55e", accent: "#38bdf8", workers: 1 },
-        { id: "v4", label: "V4", role: "Test", x: 392, y: 152, color: "#facc15", accent: "#38bdf8", workers: 2 }
+        { id: "v0", label: "V0", role: "Gate", x: 166, y: 152, color: "#38bdf8", accent: "#facc15", hair: "#451a03", workers: 1 },
+        { id: "v1", label: "V1", role: "Code", x: 212, y: 122, color: "#38bdf8", accent: "#22c55e", hair: "#0f172a", workers: 1 },
+        { id: "v2", label: "V2", role: "Art", x: 268, y: 122, color: "#a855f7", accent: "#f472b6", hair: "#7c2d12", workers: 1 },
+        { id: "v3", label: "V3", role: "Sound", x: 318, y: 152, color: "#22c55e", accent: "#38bdf8", hair: "#1e293b", workers: 1 },
+        { id: "v4", label: "V4", role: "Test", x: 240, y: 180, color: "#facc15", accent: "#38bdf8", hair: "#3b0764", workers: 2 }
       ];
 
       function initStudio() {
@@ -552,35 +552,179 @@
         }
       }
 
-      function drawPixelWorker(ctx, x, y, color, bob, working, isSecond) {
+      function drawQuad(ctx, pts, fill, stroke) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i][0], pts[i][1]);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      function drawPlant(ctx, x, y) {
+        // Pot shadow
+        ctx.fillStyle = "rgba(0,0,0,0.4)";
+        ctx.fillRect(x - 6, y + 3, 12, 4);
+        // Terracotta pot
+        ctx.fillStyle = "#9a3412";
+        ctx.fillRect(x - 5, y - 3, 10, 7);
+        ctx.fillStyle = "#c2410c";
+        ctx.fillRect(x - 6, y - 5, 12, 3);
+        // Pixel leaves
+        ctx.fillStyle = "#16a34a";
+        ctx.fillRect(x - 7, y - 13, 6, 8);
+        ctx.fillRect(x + 1, y - 12, 6, 7);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(x - 4, y - 18, 8, 9);
+        ctx.fillStyle = "#4ade80";
+        ctx.fillRect(x - 2, y - 20, 4, 4);
+      }
+
+      function drawOfficeWalls(ctx) {
+        // Left back wall
+        drawQuad(ctx, [[72, 152], [240, 68], [240, 18], [72, 102]], "#121a2b", "#243046");
+        // Left baseboard
+        drawQuad(ctx, [[72, 152], [240, 68], [240, 61], [72, 145]], "#1c273d", null);
+
+        // Right back wall
+        drawQuad(ctx, [[240, 68], [408, 152], [408, 102], [240, 18]], "#162035", "#243046");
+        // Right baseboard
+        drawQuad(ctx, [[240, 68], [408, 152], [408, 145], [240, 61]], "#202d47", null);
+
+        // Whiteboard on left wall
+        drawQuad(ctx, [[122, 114], [190, 80], [190, 48], [122, 82]], "#e2e8f0", "#475569");
+        // Marker tray
+        drawQuad(ctx, [[120, 116], [192, 80], [192, 77], [120, 113]], "#64748b", null);
+        // Whiteboard sketch lines (V0->V4 flowchart)
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(132, 88);
+        ctx.lineTo(152, 78);
+        ctx.stroke();
+        ctx.strokeStyle = "#a855f7";
+        ctx.beginPath();
+        ctx.moveTo(158, 75);
+        ctx.lineTo(176, 66);
+        ctx.stroke();
+        ctx.strokeStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.moveTo(132, 97);
+        ctx.lineTo(164, 81);
+        ctx.stroke();
+        ctx.strokeStyle = "#f43f5e";
+        ctx.beginPath();
+        ctx.moveTo(170, 78);
+        ctx.lineTo(182, 72);
+        ctx.stroke();
+
+        // Bookshelf on right wall
+        drawQuad(ctx, [[292, 56], [346, 83], [346, 121], [292, 94]], "#1e293b", "#334155");
+        const shelves = [0, 12, 24];
+        const bookColors = ["#38bdf8", "#a855f7", "#22c55e", "#facc15", "#f43f5e", "#94a3b8"];
+        for (let s = 0; s < shelves.length; s++) {
+          const dy = shelves[s];
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(294, 67 + dy);
+          ctx.lineTo(344, 92 + dy);
+          ctx.stroke();
+          for (let b = 0; b < 5; b++) {
+            const bx = 297 + b * 9;
+            const by = 59 + dy + b * 4.5;
+            ctx.fillStyle = bookColors[(s * 3 + b) % bookColors.length];
+            ctx.fillRect(bx, by, 5, 9);
+          }
+        }
+      }
+
+      function drawPixelWorker(ctx, x, y, color, hair, working, isSecond) {
+        const typePhase = working && !prefersReducedMotion() ? (studio.frame % 6) : -1;
+        const bob = (typePhase >= 0 && typePhase < 3) ? -1 : 0;
         const py = Math.round(y + bob);
-        // Chair / shadow
+
+        // Floor shadow
         ctx.fillStyle = "rgba(0,0,0,0.45)";
-        ctx.fillRect(x - 6, y + 6, 12, 4);
-        // Body
-        ctx.fillStyle = isSecond ? "#f59e0b" : color;
-        ctx.fillRect(x - 4, py - 8, 8, 10);
+        ctx.fillRect(x - 8, y + 9, 16, 4);
+
+        // Office chair (back + stem + wheels)
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(x - 6, y - 4, 12, 10);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(x - 5, y - 3, 10, 8);
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(x - 1, y + 6, 2, 4);
+        ctx.fillRect(x - 5, y + 9, 10, 2);
+
+        // Legs (seated)
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(x - 5, y + 2, 4, 6);
+        ctx.fillRect(x + 1, y + 2, 4, 6);
+
+        // Torso (shirt/hoodie)
+        ctx.fillStyle = isSecond ? "#f97316" : color;
+        ctx.fillRect(x - 6, py - 9, 12, 12);
+        // Collar / shirt highlight
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillRect(x - 2, py - 9, 4, 2);
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.fillRect(x - 5, py - 7, 3, 8);
+
         // Head
-        ctx.fillStyle = "#fde68a";
-        ctx.fillRect(x - 3, py - 15, 6, 6);
-        // Hair/visor pixel
-        ctx.fillStyle = isSecond ? "#1e293b" : "#0f172a";
-        ctx.fillRect(x - 3, py - 15, 6, 2);
-        // Hands (subtle typing motion only when working)
-        const handOffset = working ? (studio.frame % 8 < 4 ? -1 : 1) : 0;
-        ctx.fillStyle = "#fde68a";
-        ctx.fillRect(x - 6, py - 4 + handOffset, 2, 2);
-        ctx.fillRect(x + 4, py - 4 - handOffset, 2, 2);
+        ctx.fillStyle = isSecond ? "#fed7aa" : "#fde68a";
+        ctx.fillRect(x - 5, py - 18, 10, 9);
+        // Hair
+        ctx.fillStyle = isSecond ? "#334155" : hair;
+        ctx.fillRect(x - 5, py - 19, 10, 4);
+        ctx.fillRect(x - 6, py - 17, 2, 5);
+        ctx.fillRect(x + 4, py - 17, 2, 4);
+        // Eyes
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(x - 3, py - 13, 2, 2);
+        ctx.fillRect(x + 1, py - 13, 2, 2);
+
+        // Arms & hands visibly typing on keyboard when working
+        const leftDY = (typePhase >= 0) ? (typePhase % 2 === 0 ? -2 : 1) : 0;
+        const rightDY = (typePhase >= 0) ? (typePhase % 2 === 0 ? 1 : -2) : 0;
+        ctx.fillStyle = isSecond ? "#fed7aa" : "#fde68a";
+        ctx.fillRect(x - 8, py - 3 + leftDY, 3, 3);
+        ctx.fillRect(x + 5, py - 3 + rightDY, 3, 3);
+      }
+
+      function drawStationLabel(ctx, x, y, text, isActive) {
+        ctx.font = "bold 10px ui-monospace, Menlo, Consolas, monospace";
+        const padX = 4;
+        const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
+        const h = 13;
+        const bx = Math.round(x - w / 2);
+        const by = Math.round(y);
+        ctx.fillStyle = isActive ? "rgba(15,23,42,0.92)" : "rgba(11,15,23,0.78)";
+        ctx.fillRect(bx, by, w, h);
+        ctx.strokeStyle = isActive ? "#38bdf8" : "#243046";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, h - 1);
+        ctx.fillStyle = isActive ? "#f8fafc" : "#cbd5e1";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, x, by + h / 2 + 0.5);
       }
 
       function drawBubble(ctx, x, y, text, isError) {
         if (!text) return;
-        ctx.font = "bold 9px ui-monospace, Menlo, Consolas, monospace";
-        const padX = 5;
+        ctx.font = "bold 10px ui-monospace, Menlo, Consolas, monospace";
+        const padX = 6;
         const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
-        const h = 16;
-        const bx = Math.max(4, Math.min(476 - w, Math.round(x - w / 2)));
-        const by = Math.max(4, Math.round(y - 36));
+        const h = 18;
+        const bx = Math.max(6, Math.min(474 - w, Math.round(x - w / 2)));
+        const by = Math.max(4, Math.round(y - 46));
         ctx.fillStyle = isError ? "#4c0519" : "#0f172a";
         ctx.fillRect(bx, by, w, h);
         ctx.strokeStyle = isError ? "#f43f5e" : "#38bdf8";
@@ -600,67 +744,89 @@
         ctx.fillStyle = "#090d16";
         ctx.fillRect(0, 0, 480, 240);
 
-        // Isometric floor grid
+        // Back walls + whiteboard + bookshelf
+        drawOfficeWalls(ctx);
+
+        // Centered 6x6 isometric floor diamond (x: 72..408, y: 68..236)
         for (let r = 0; r < 6; r++) {
-          for (let c = 0; c < 10; c++) {
-            const tx = 130 + (c - r) * 24;
-            const ty = 78 + (c + r) * 12;
-            const fill = (r + c) % 2 === 0 ? "#111827" : "#151e30";
-            drawIsoTile(ctx, tx, ty, 24, 12, fill, "#1f2a40");
+          for (let c = 0; c < 6; c++) {
+            const tx = 240 + (c - r) * 28;
+            const ty = 82 + (c + r) * 14;
+            const fill = (r + c) % 2 === 0 ? "#111a2b" : "#152036";
+            drawIsoTile(ctx, tx, ty, 28, 14, fill, "#202e47");
           }
         }
 
-        // Draw each station
-        for (let i = 0; i < STATIONS.length; i++) {
-          const st = STATIONS[i];
+        // Side plants inside left and right floor corners
+        drawPlant(ctx, 108, 148);
+        drawPlant(ctx, 372, 148);
+
+        // Draw each station (sorted back-to-front by y)
+        const ordered = STATIONS.slice().sort(function (a, b) { return a.y - b.y; });
+        for (let i = 0; i < ordered.length; i++) {
+          const st = ordered[i];
           const isActive = studio.activeStage === st.id;
           const isWorking = isActive && studio.mode === "working";
           const isErrOrNo = isActive && (studio.mode === "no" || studio.mode === "error");
+          const isDual = st.workers === 2;
 
           // Highlight pad under active station
           if (isActive) {
             const padColor = isErrOrNo
-              ? "rgba(244,63,94,0.28)"
+              ? "rgba(244,63,94,0.30)"
               : isWorking
-                ? "rgba(56,189,248,0.24)"
-                : "rgba(34,197,94,0.18)";
+                ? "rgba(56,189,248,0.26)"
+                : "rgba(34,197,94,0.20)";
             const padStroke = isErrOrNo ? "#f43f5e" : st.color;
-            drawIsoTile(ctx, st.x, st.y + 8, 28, 14, padColor, padStroke);
+            drawIsoTile(ctx, st.x, st.y + 4, isDual ? 40 : 28, isDual ? 18 : 14, padColor, padStroke);
           }
 
-          // Isometric desk
-          drawIsoTile(ctx, st.x, st.y - 2, 18, 9, "#1e293b", "#334155");
+          // Isometric desk + front edge
+          const dw = isDual ? 34 : 22;
+          drawIsoTile(ctx, st.x, st.y - 4, dw, isDual ? 14 : 10, "#1e293b", "#3b4f73");
           ctx.fillStyle = "#0f172a";
-          ctx.fillRect(st.x - 16, st.y + 4, 32, 6);
+          ctx.fillRect(st.x - (isDual ? 30 : 19), st.y + 1, isDual ? 60 : 38, 6);
 
-          // Desk screen / prop
-          const blink = isWorking && (studio.frame % 16 < 8);
-          ctx.fillStyle = isErrOrNo ? "#f43f5e" : (blink ? st.accent : st.color);
-          ctx.fillRect(st.x - 8, st.y - 12, 16, 9);
-          ctx.fillStyle = "#0b0f17";
-          ctx.fillRect(st.x - 6, st.y - 10, 12, 5);
-          if (isWorking) {
-            ctx.fillStyle = st.accent;
-            ctx.fillRect(st.x - 5, st.y - 9, (studio.frame % 10) + 1, 2);
+          // Monitor(s) on desk
+          const monitorXs = isDual ? [st.x - 14, st.x + 14] : [st.x];
+          for (let m = 0; m < monitorXs.length; m++) {
+            const mx = monitorXs[m];
+            // Stand
+            ctx.fillStyle = "#475569";
+            ctx.fillRect(mx - 2, st.y - 7, 4, 3);
+            // Frame
+            ctx.fillStyle = "#334155";
+            ctx.fillRect(mx - 10, st.y - 20, 20, 13);
+            // Glowing screen
+            ctx.fillStyle = isErrOrNo ? "#7f1d1d" : "#0b0f17";
+            ctx.fillRect(mx - 8, st.y - 18, 16, 9);
+            if (isWorking && !prefersReducedMotion()) {
+              const barW = 4 + ((studio.frame + m * 3) % 10);
+              ctx.fillStyle = st.color;
+              ctx.fillRect(mx - 7, st.y - 16, barW, 2);
+              ctx.fillStyle = st.accent;
+              ctx.fillRect(mx - 7, st.y - 13, 3 + ((studio.frame + 4) % 9), 2);
+            } else {
+              ctx.fillStyle = isErrOrNo ? "#f43f5e" : st.color;
+              ctx.fillRect(mx - 7, st.y - 16, 10, 2);
+              ctx.fillStyle = isErrOrNo ? "#fda4af" : st.accent;
+              ctx.fillRect(mx - 7, st.y - 13, 7, 2);
+            }
+            // Keyboard strip
+            ctx.fillStyle = "#64748b";
+            ctx.fillRect(mx - 6, st.y - 3, 12, 2);
           }
 
-          // Workers
-          const bob = (isWorking && !prefersReducedMotion())
-            ? ((studio.frame % 12 < 6) ? -2 : 0)
-            : 0;
-          if (st.workers === 2) {
-            drawPixelWorker(ctx, st.x - 10, st.y + 10, st.color, bob, isWorking, false);
-            drawPixelWorker(ctx, st.x + 10, st.y + 10, st.color, -bob, isWorking, true);
+          // Workers (bigger, seated in chairs behind/in front of desk)
+          if (isDual) {
+            drawPixelWorker(ctx, st.x - 14, st.y + 8, st.color, st.hair, isWorking, false);
+            drawPixelWorker(ctx, st.x + 14, st.y + 8, st.color, st.hair, isWorking, true);
           } else {
-            drawPixelWorker(ctx, st.x, st.y + 10, st.color, bob, isWorking, false);
+            drawPixelWorker(ctx, st.x, st.y + 8, st.color, st.hair, isWorking, false);
           }
 
-          // Station label
-          ctx.font = "bold 9px ui-monospace, Menlo, Consolas, monospace";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          ctx.fillStyle = isActive ? "#f1f5f9" : "#94a3b8";
-          ctx.fillText(st.label + " " + st.role, st.x, st.y + 20);
+          // High-contrast label pill
+          drawStationLabel(ctx, st.x, st.y + 20, st.label + " " + st.role, isActive);
         }
 
         // Single bubble only when working / no / error
